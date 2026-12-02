@@ -1,21 +1,11 @@
 import { useEffect, useState } from "react";
 
-// ⬇ Helper to format backend dates for the datetime-local input
 const formatForInput = (dateString) => {
   if (!dateString) return "";
   const d = new Date(dateString);
   if (isNaN(d.getTime())) return "";
-
-  // We use local getters to ensure the date matches the admin's current browser time
   const pad = (n) => String(n).padStart(2, "0");
-
-  const year = d.getFullYear();
-  const month = pad(d.getMonth() + 1);
-  const day = pad(d.getDate());
-  const hours = pad(d.getHours());
-  const minutes = pad(d.getMinutes());
-
-  return `${year}-${month}-${day}T${hours}:${minutes}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 export default function EditStepThree({
@@ -29,6 +19,8 @@ export default function EditStepThree({
   updateQuestionText,
   updateOption,
   updateCorrectAnswer,
+  updateQuestionType, // ⬅ Added
+  updateTheoryAnswer, // ⬅ Added
   uploadedFiles,
   setUploadedFiles,
   setFormData,
@@ -50,11 +42,13 @@ export default function EditStepThree({
     if (allData?.length > 0 && allData[0]?.questions) {
       const formattedQuestions = allData[0].questions.map((q) => ({
         id: q.id,
+        type: q.question_type || "mcq", // ⬅ Hydrate type
         text: q.question_text,
         options: Array.isArray(q.options)
           ? q.options
           : JSON.parse(q.options || "[]"),
         correctIndex: q.correct_index ?? 0,
+        correctAnswerText: q.correct_answer_text || "", // ⬅ Hydrate theory answer
       }));
 
       const hasEmptyQuestions =
@@ -84,7 +78,6 @@ export default function EditStepThree({
     e.stopPropagation();
     setIsDragging(false);
   };
-
   const handleFileDrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -94,25 +87,19 @@ export default function EditStepThree({
     );
     if (files.length > 0) setUploadedFiles([files[0]]);
   };
-
   const handleFileSelect = (e) => {
     const files = Array.from(e.target.files).filter(
       (f) => f.type === "application/pdf",
     );
     if (files.length > 0) setUploadedFiles([files[0]]);
   };
-
   const removeFile = () => setUploadedFiles([]);
 
   // ---- Scheduling ----
-  const handleSaveNow = () => {
-    handleSubmit();
-  };
+  const handleSaveNow = () => handleSubmit();
 
   const openScheduleModal = () => {
-    // ⬇ Pre-fill the modal with existing schedule data (if any)
     const currentQ = allData?.[0]?.questions?.[0];
-
     setScheduleData({
       startDate: formatForInput(currentQ?.available_from),
       endDate: formatForInput(currentQ?.available_until),
@@ -137,7 +124,7 @@ export default function EditStepThree({
       return;
     }
 
-    const start = new Date(startDate); // local wall clock
+    const start = new Date(startDate);
     if (isNaN(start.getTime())) {
       setScheduleError("Invalid start date/time.");
       return;
@@ -153,7 +140,7 @@ export default function EditStepThree({
     }
 
     handleSubmit({
-      startDate: start.toISOString(), // explicit UTC instant
+      startDate: start.toISOString(),
       endDate: end ? end.toISOString() : null,
       durationMinutes: durationMinutes ? Number(durationMinutes) : null,
     });
@@ -170,8 +157,6 @@ export default function EditStepThree({
 
   return (
     <>
-      {/* ... (Keep all your existing JSX for the Drag&Drop and Questions) ... */}
-
       <h4>Step 3: Edit Questions</h4>
 
       {allData?.length > 0 && allData[0]?.fileName && (
@@ -264,6 +249,19 @@ export default function EditStepThree({
               onClick={() => removeQuestion(qIndex)}
               disabled={formData.questions.length <= 1}
             />
+
+            {/* ⬇ NEW: Dropdown to select Question Type */}
+            <div className="mb-2">
+              <select
+                className="form-select form-select-sm w-auto d-inline-block fw-bold text-primary"
+                value={q.type || "mcq"}
+                onChange={(e) => updateQuestionType(qIndex, e.target.value)}
+              >
+                <option value="mcq">Multiple Choice Question</option>
+                <option value="theory">Theory Question</option>
+              </select>
+            </div>
+
             <input
               type="text"
               className={`form-control mb-2 ${errors.questions ? "is-invalid" : ""}`}
@@ -271,31 +269,53 @@ export default function EditStepThree({
               value={q.text || ""}
               onChange={(e) => updateQuestionText(qIndex, e.target.value)}
             />
-            {q.options && q.options.length > 0 ? (
-              q.options.map((opt, optIndex) => (
-                <div key={optIndex} className="input-group mb-1">
-                  <input
-                    type="text"
-                    className={`form-control ${errors.options ? "is-invalid" : ""}`}
-                    placeholder={`Option ${optIndex + 1}`}
-                    value={opt || ""}
-                    onChange={(e) =>
-                      updateOption(qIndex, optIndex, e.target.value)
-                    }
-                  />
-                  <span className="input-group-text">
+
+            {/* ⬇ CONDITIONAL RENDERING */}
+            {q.type === "mcq" || !q.type ? (
+              q.options && q.options.length > 0 ? (
+                q.options.map((opt, optIndex) => (
+                  <div key={optIndex} className="input-group mb-1">
                     <input
-                      type="radio"
-                      name={`correct-${qIndex}`}
-                      checked={q.correctIndex === optIndex}
-                      onChange={() => updateCorrectAnswer(qIndex, optIndex)}
+                      type="text"
+                      className={`form-control ${errors.options ? "is-invalid" : ""}`}
+                      placeholder={`Option ${optIndex + 1}`}
+                      value={opt || ""}
+                      onChange={(e) =>
+                        updateOption(qIndex, optIndex, e.target.value)
+                      }
                     />
-                    &nbsp;Correct
-                  </span>
-                </div>
-              ))
+                    <span className="input-group-text">
+                      <input
+                        type="radio"
+                        name={`correct-${qIndex}`}
+                        checked={q.correctIndex === optIndex}
+                        onChange={() => updateCorrectAnswer(qIndex, optIndex)}
+                      />
+                      &nbsp;Correct
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="alert alert-warning">No options available</div>
+              )
             ) : (
-              <div className="alert alert-warning">No options available</div>
+              <div className="mt-2">
+                <label className="form-label text-muted small">
+                  Expected Answer / Grading Rubric (Optional)
+                </label>
+                <textarea
+                  className={`form-control ${errors.options ? "is-invalid" : ""}`}
+                  rows="3"
+                  placeholder="Enter the expected answer or keywords for manual grading..."
+                  value={q.correctAnswerText || ""}
+                  onChange={(e) => updateTheoryAnswer(qIndex, e.target.value)}
+                />
+                {errors.options && (
+                  <small className="text-danger mt-1 d-block">
+                    {errors.options}
+                  </small>
+                )}
+              </div>
             )}
           </div>
         ))
@@ -417,8 +437,7 @@ export default function EditStepThree({
                   min={scheduleData.startDate || undefined}
                 />
                 <small className="text-muted">
-                  Leave blank to keep the quiz available indefinitely (until you
-                  manually close it).
+                  Leave blank to keep the quiz available indefinitely.
                 </small>
               </div>
 

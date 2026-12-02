@@ -21,9 +21,12 @@ export default function QuestionManager() {
     topics: [""],
     questions: [
       {
+        id: null,
+        type: "mcq", // ⬅ Added type
         text: "",
         options: ["", "", "", ""],
         correctIndex: 0,
+        correctAnswerText: "", // ⬅ Added for theory
       },
     ],
   });
@@ -57,37 +60,81 @@ export default function QuestionManager() {
       questions: [
         ...prev.questions,
         {
+          id: null,
+          type: "mcq",
           text: "",
           options: ["", "", "", ""],
           correctIndex: 0,
+          correctAnswerText: "",
         },
       ],
     }));
   };
 
   const updateQuestionText = (qIndex, text) => {
-    const updated = [...formData.questions];
-    updated[qIndex].text = text;
-    setFormData((prev) => ({ ...prev, questions: updated }));
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex] = { ...questions[qIndex], text };
+      return { ...prev, questions };
+    });
   };
 
   const updateOption = (qIndex, optIndex, value) => {
-    const updated = [...formData.questions];
-    updated[qIndex].options[optIndex] = value;
-    setFormData((prev) => ({ ...prev, questions: updated }));
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      const options = [...questions[qIndex].options];
+      options[optIndex] = value;
+      questions[qIndex] = { ...questions[qIndex], options };
+      return { ...prev, questions };
+    });
   };
 
   const updateCorrectAnswer = (qIndex, correctIndex) => {
-    const updated = [...formData.questions];
-    updated[qIndex].correctIndex = correctIndex;
-    setFormData((prev) => ({ ...prev, questions: updated }));
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex] = { ...questions[qIndex], correctIndex };
+      return { ...prev, questions };
+    });
+  };
+
+  // ⬇ NEW: Toggle between MCQ and Theory
+  const updateQuestionType = (qIndex, newType) => {
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      const q = questions[qIndex];
+
+      questions[qIndex] = {
+        ...q,
+        type: newType,
+        options:
+          newType === "mcq"
+            ? q.options.length > 0
+              ? q.options
+              : ["", "", "", ""]
+            : [],
+        correctIndex: newType === "mcq" ? 0 : null,
+      };
+
+      return { ...prev, questions };
+    });
+  };
+
+  // ⬇ NEW: Update Theory Answer
+  const updateTheoryAnswer = (qIndex, text) => {
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex] = { ...questions[qIndex], correctAnswerText: text };
+      return { ...prev, questions };
+    });
   };
 
   const removeQuestion = (qIndex) => {
     if (formData.questions.length > 1) {
-      const updated = [...formData.questions];
-      updated.splice(qIndex, 1);
-      setFormData((prev) => ({ ...prev, questions: updated }));
+      setFormData((prev) => {
+        const questions = [...prev.questions];
+        questions.splice(qIndex, 1);
+        return { ...prev, questions };
+      });
     }
   };
 
@@ -107,7 +154,12 @@ export default function QuestionManager() {
       newErrors.questions = "All questions must have content";
     }
 
-    if (formData.questions.some((q) => q.options.some((opt) => !opt.trim()))) {
+    // ⬇ Only validate options if it's an MCQ
+    if (
+      formData.questions.some(
+        (q) => q.type === "mcq" && q.options.some((opt) => !opt.trim()),
+      )
+    ) {
       newErrors.options = "All options must have content";
     }
 
@@ -123,7 +175,6 @@ export default function QuestionManager() {
     setErrors({});
 
     try {
-      // Get CSRF token first
       await fetch(`${apiBase}/sanctum/csrf-cookie`, {
         credentials: "include",
       });
@@ -142,20 +193,36 @@ export default function QuestionManager() {
         payload.append(`topics[${i}]`, topic),
       );
 
-      formData.questions.forEach((q, i) => {
-        payload.append(`questions[${i}][text]`, q.text);
-        q.options.forEach((opt, j) => {
-          payload.append(`questions[${i}][options][${j}]`, opt);
-        });
-        payload.append(`questions[${i}][correctIndex]`, q.correctIndex);
-      });
+      // ⬇ Send questions as JSON string so we can pass options, correctAnswers, and theory text
+            payload.append(
+        "questions",
+        JSON.stringify(
+          formData.questions.map((q) => {
+            // Base payload for all questions
+            const baseQuestion = {
+              id: q.id ?? null,
+              type: q.type ?? "mcq",
+              text: q.text,
+              correctAnswerText: q.correctAnswerText || "",
+            };
+
+            // Only add options and correctIndex if it's an MCQ
+            if (q.type === "mcq") {
+              baseQuestion.options = q.options;
+              baseQuestion.correctIndex = q.correctIndex;
+            }
+
+            return baseQuestion;
+          })
+        )
+      );
 
       // Append only one file
       if (uploadedFiles.length > 0) {
         payload.append("file", uploadedFiles[0]);
       }
 
-      // ⬇ NEW: Append the schedule data if the admin clicked "Schedule Quiz"
+      // Append the schedule data if the admin clicked "Schedule Quiz"
       if (schedule) {
         payload.append(
           "schedule",
@@ -181,7 +248,6 @@ export default function QuestionManager() {
         },
       );
 
-      // Handle empty or non-JSON responses
       const responseText = await response.text();
       const result = responseText ? JSON.parse(responseText) : {};
 
@@ -193,7 +259,6 @@ export default function QuestionManager() {
         );
       }
 
-      // Success handling
       await Swal.fire({
         title: "Success!",
         text: result.message || "Questions uploaded successfully",
@@ -206,7 +271,16 @@ export default function QuestionManager() {
       setFormData({
         subject: "",
         topics: [""],
-        questions: [{ text: "", options: ["", "", "", ""], correctIndex: 0 }],
+        questions: [
+          {
+            id: null,
+            type: "mcq",
+            text: "",
+            options: ["", "", "", ""],
+            correctIndex: 0,
+            correctAnswerText: "",
+          },
+        ],
       });
     } catch (error) {
       Swal.fire({
@@ -244,8 +318,6 @@ export default function QuestionManager() {
 
         const data = await res.json();
 
-        console.log(data.data);
-
         if (!res.ok) {
           console.log(data.message);
         } else {
@@ -257,7 +329,7 @@ export default function QuestionManager() {
     };
 
     fetchSubjects();
-  }, []);
+  }, [apiBase]);
 
   // Get all topics
   useEffect(() => {
@@ -283,20 +355,18 @@ export default function QuestionManager() {
 
         const data = await res.json();
 
-        console.log(data.data);
-
         if (!res.ok) {
           console.log(data.message);
         } else {
           setAllTopics(data.data || []);
         }
       } catch (err) {
-        console.error("Error fetching subjects:", err);
+        console.error("Error fetching topics:", err);
       }
     };
 
     fetchTopics();
-  }, []);
+  }, [apiBase]);
 
   // === UI ===
   return (
@@ -318,7 +388,9 @@ export default function QuestionManager() {
                 <div className="col-md-6">
                   <div className="page-title-content">
                     <h3>Add Questions</h3>
-                    <p className="mb-2">Add multiple choice questions here</p>
+                    <p className="mb-2">
+                      Add multiple choice or theory questions here
+                    </p>
                   </div>
                 </div>
                 <div className="col-auto">
@@ -374,22 +446,22 @@ export default function QuestionManager() {
                 )}
 
                 {step === 3 && (
-                  <>
-                    <StepThree
-                      formData={formData}
-                      errors={errors}
-                      loading={loading}
-                      addQuestion={addQuestion}
-                      handleSubmit={handleSubmit}
-                      removeQuestion={removeQuestion}
-                      setStep={setStep}
-                      updateQuestionText={updateQuestionText}
-                      updateOption={updateOption}
-                      updateCorrectAnswer={updateCorrectAnswer}
-                      uploadedFiles={uploadedFiles}
-                      setUploadedFiles={setUploadedFiles}
-                    />
-                  </>
+                  <StepThree
+                    formData={formData}
+                    errors={errors}
+                    loading={loading}
+                    addQuestion={addQuestion}
+                    handleSubmit={handleSubmit}
+                    removeQuestion={removeQuestion}
+                    setStep={setStep}
+                    updateQuestionText={updateQuestionText}
+                    updateOption={updateOption}
+                    updateCorrectAnswer={updateCorrectAnswer}
+                    updateQuestionType={updateQuestionType} // ⬅ Passed down!
+                    updateTheoryAnswer={updateTheoryAnswer} // ⬅ Passed down!
+                    uploadedFiles={uploadedFiles}
+                    setUploadedFiles={setUploadedFiles}
+                  />
                 )}
               </div>
             </div>

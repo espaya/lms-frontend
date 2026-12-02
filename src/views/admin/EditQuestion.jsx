@@ -24,9 +24,11 @@ export default function EditQuestion() {
     questions: [
       {
         id: null,
+        type: "mcq", // ⬅ Added type
         text: "",
         options: ["", "", "", ""],
         correctIndex: 0,
+        correctAnswerText: "", // ⬅ Added for theory
       },
     ],
   });
@@ -60,7 +62,14 @@ export default function EditQuestion() {
       ...prev,
       questions: [
         ...prev.questions,
-        { id: null, text: "", options: ["", "", "", ""], correctIndex: 0 },
+        {
+          id: null,
+          type: "mcq", // ⬅ Added type
+          text: "",
+          options: ["", "", "", ""],
+          correctIndex: 0,
+          correctAnswerText: "", // ⬅ Added for theory
+        },
       ],
     }));
   };
@@ -91,6 +100,37 @@ export default function EditQuestion() {
     });
   };
 
+  // ⬇ NEW: Toggle between MCQ and Theory
+  const updateQuestionType = (qIndex, newType) => {
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      const q = questions[qIndex];
+
+      questions[qIndex] = {
+        ...q,
+        type: newType,
+        options:
+          newType === "mcq"
+            ? q.options.length > 0
+              ? q.options
+              : ["", "", "", ""]
+            : [],
+        correctIndex: newType === "mcq" ? 0 : null,
+      };
+
+      return { ...prev, questions };
+    });
+  };
+
+  // ⬇ NEW: Update Theory Answer
+  const updateTheoryAnswer = (qIndex, text) => {
+    setFormData((prev) => {
+      const questions = [...prev.questions];
+      questions[qIndex] = { ...questions[qIndex], correctAnswerText: text };
+      return { ...prev, questions };
+    });
+  };
+
   const removeQuestion = (qIndex) => {
     if (formData.questions.length > 1) {
       setFormData((prev) => {
@@ -114,7 +154,12 @@ export default function EditQuestion() {
     if (formData.questions.some((q) => !q.text.trim())) {
       newErrors.questions = "All questions must have content";
     }
-    if (formData.questions.some((q) => q.options.some((opt) => !opt.trim()))) {
+    // ⬇ Only validate options if it's an MCQ
+    if (
+      formData.questions.some(
+        (q) => q.type === "mcq" && q.options.some((opt) => !opt.trim()),
+      )
+    ) {
       newErrors.options = "All options must have content";
     }
 
@@ -146,21 +191,30 @@ export default function EditQuestion() {
         payload.append(`topics[${i}]`, topic),
       );
 
-      // ⬇ Send questions as JSON string WITH id — matches backend update()
+      // ⬇ Send questions as JSON string WITH id, type, and correctAnswerText
       payload.append(
         "questions",
         JSON.stringify(
-          formData.questions.map((q) => ({
-            id: q.id ?? null,
-            text: q.text,
-            options: q.options,
-            correctIndex: q.correctIndex,
-          })),
+          formData.questions.map((q) => {
+            // Base payload for all questions
+            const baseQuestion = {
+              id: q.id ?? null,
+              type: q.type ?? "mcq",
+              text: q.text,
+              correctAnswerText: q.correctAnswerText || "",
+            };
+
+            // Only add options and correctIndex if it's an MCQ
+            if (q.type === "mcq") {
+              baseQuestion.options = q.options;
+              baseQuestion.correctIndex = q.correctIndex;
+            }
+
+            return baseQuestion;
+          }),
         ),
       );
 
-      // Add this block to include the schedule if provided
-      // ⬇ 2. ADD THIS BLOCK TO SEND THE SCHEDULE
       if (schedule) {
         payload.append(
           "schedule",
@@ -172,7 +226,6 @@ export default function EditQuestion() {
         );
       }
 
-      // Optional replacement PDF
       if (uploadedFiles.length > 0) {
         payload.append("file", uploadedFiles[0]);
       }
@@ -195,7 +248,6 @@ export default function EditQuestion() {
       const result = responseText ? JSON.parse(responseText) : {};
 
       if (!response.ok) {
-        // Handle 422 validation errors properly
         if (response.status === 422 && result.errors) {
           setErrors(
             Object.fromEntries(
@@ -218,7 +270,6 @@ export default function EditQuestion() {
         confirmButtonText: "OK",
       });
 
-      // Edit flow → return to the list, don't blank the form
       window.location.href = "/admin/dashboard/all-questions";
     } catch (error) {
       Swal.fire({
@@ -257,9 +308,8 @@ export default function EditQuestion() {
         const data = await res.json();
 
         if (!res.ok) {
-          setErrors({ general: data.message }); // ⬅ was "generla"
+          setErrors({ general: data.message });
         } else {
-          // Defensive: accept either an object or an array-with-one-item
           setAllData(Array.isArray(data) ? data : data ? [data] : []);
         }
       } catch (err) {
@@ -291,7 +341,9 @@ export default function EditQuestion() {
                 <div className="col-md-6">
                   <div className="page-title-content">
                     <h3>Edit Questions</h3>
-                    <p className="mb-2">Add multiple choice questions here</p>
+                    <p className="mb-2">
+                      Edit multiple choice or theory questions here
+                    </p>
                   </div>
                 </div>
                 <div className="col-auto">
@@ -359,6 +411,8 @@ export default function EditQuestion() {
                     updateQuestionText={updateQuestionText}
                     updateOption={updateOption}
                     updateCorrectAnswer={updateCorrectAnswer}
+                    updateQuestionType={updateQuestionType} // ⬅ Passed down
+                    updateTheoryAnswer={updateTheoryAnswer} // ⬅ Passed down
                     uploadedFiles={uploadedFiles}
                     setUploadedFiles={setUploadedFiles}
                     setFormData={setFormData}

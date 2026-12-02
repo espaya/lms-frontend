@@ -24,6 +24,8 @@ export default function StepThree({
   updateCorrectAnswer,
   uploadedFiles,
   setUploadedFiles,
+  updateQuestionType, // ⬅ Add this
+  updateTheoryAnswer, // ⬅ Add this
 }) {
   const [isDragging, setIsDragging] = useState(false);
 
@@ -216,6 +218,19 @@ export default function StepThree({
             onClick={() => removeQuestion(qIndex)}
             disabled={formData.questions.length <= 1}
           />
+
+          {/* ⬇ NEW: Dropdown to select Question Type */}
+          <div className="mb-2">
+            <select
+              className="form-select form-select-sm w-auto d-inline-block fw-bold text-primary"
+              value={q.type || "mcq"}
+              onChange={(e) => updateQuestionType(qIndex, e.target.value)}
+            >
+              <option value="mcq">Multiple Choice Question</option>
+              <option value="theory">Theory Question</option>
+            </select>
+          </div>
+
           <input
             type="text"
             className={`form-control mb-2 ${
@@ -225,26 +240,50 @@ export default function StepThree({
             value={q.text}
             onChange={(e) => updateQuestionText(qIndex, e.target.value)}
           />
-          {q.options.map((opt, optIndex) => (
-            <div key={optIndex} className="input-group mb-1">
-              <input
-                type="text"
-                className={`form-control ${errors.options ? "is-invalid" : ""}`}
-                placeholder={`Option ${optIndex + 1}`}
-                value={opt}
-                onChange={(e) => updateOption(qIndex, optIndex, e.target.value)}
-              />
-              <span className="input-group-text">
+
+          {/* ⬇ CONDITIONAL RENDERING: Show options for MCQ, Textarea for Theory */}
+          {q.type === "mcq" || !q.type ? (
+            q.options.map((opt, optIndex) => (
+              <div key={optIndex} className="input-group mb-1">
                 <input
-                  type="radio"
-                  name={`correct-${qIndex}`}
-                  checked={q.correctIndex === optIndex}
-                  onChange={() => updateCorrectAnswer(qIndex, optIndex)}
+                  type="text"
+                  className={`form-control ${errors.options ? "is-invalid" : ""}`}
+                  placeholder={`Option ${optIndex + 1}`}
+                  value={opt}
+                  onChange={(e) =>
+                    updateOption(qIndex, optIndex, e.target.value)
+                  }
                 />
-                &nbsp;Correct
-              </span>
+                <span className="input-group-text">
+                  <input
+                    type="radio"
+                    name={`correct-${qIndex}`}
+                    checked={q.correctIndex === optIndex}
+                    onChange={() => updateCorrectAnswer(qIndex, optIndex)}
+                  />
+                  &nbsp;Correct
+                </span>
+              </div>
+            ))
+          ) : (
+            <div className="mt-2">
+              <label className="form-label text-muted small">
+                Expected Answer / Grading Rubric (Optional)
+              </label>
+              <textarea
+                className={`form-control ${errors.options ? "is-invalid" : ""}`}
+                rows="3"
+                placeholder="Enter the expected answer or keywords for manual grading..."
+                value={q.correctAnswerText || ""}
+                onChange={(e) => updateTheoryAnswer(qIndex, e.target.value)}
+              />
+              {errors.options && (
+                <small className="text-danger mt-1 d-block">
+                  {errors.options}
+                </small>
+              )}
             </div>
-          ))}
+          )}
         </div>
       ))}
 

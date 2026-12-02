@@ -43,7 +43,7 @@ export default function AllQuestions() {
             "Content-Type": "application/json",
             "X-XSRF-TOKEN": csrfToken ? decodeURIComponent(csrfToken) : "",
           },
-        }
+        },
       );
 
       const data = await response.json();
@@ -76,7 +76,6 @@ export default function AllQuestions() {
 
   const fetchQuestionsForTopic = async (topicId) => {
     if (questionsByTopic[topicId]) {
-      // Already fetched, just toggle
       setVisibleQuestions((prev) => ({
         ...prev,
         [topicId]: !prev[topicId],
@@ -98,11 +97,10 @@ export default function AllQuestions() {
             "Content-Type": "application/json",
             "X-XSRF-TOKEN": csrfToken ? decodeURIComponent(csrfToken) : "",
           },
-        }
+        },
       );
 
       const data = await response.json();
-
 
       if (!response.ok) {
         throw new Error(data.message || "Failed to fetch questions");
@@ -155,9 +153,7 @@ export default function AllQuestions() {
                   <div className="d-flex justify-content-between align-items-center">
                     <a
                       href="#"
-                      onClick={() => {
-                        navigate(PATHS.QUESTION_MANAGER);
-                      }}
+                      onClick={() => navigate(PATHS.QUESTION_MANAGER)}
                       className="btn btn-primary mt-10"
                     >
                       Add New Question
@@ -202,7 +198,6 @@ export default function AllQuestions() {
                           {questions.map((subject) =>
                             subject.topics.map((topic) => (
                               <React.Fragment key={`${subject.id}-${topic.id}`}>
-                                {/* Main topic row */}
                                 <AllQuestionsTopic
                                   topic={topic}
                                   fetchQuestionsForTopic={
@@ -211,7 +206,6 @@ export default function AllQuestions() {
                                   subject={subject}
                                 />
 
-                                {/* Expanded questions row */}
                                 {visibleQuestions[topic.id] && (
                                   <div className="rtable-row bg-light">
                                     <div
@@ -223,30 +217,65 @@ export default function AllQuestions() {
                                       0 ? (
                                         <ul className="list-group list-group-flush">
                                           {questionsByTopic[topic.id].map(
-                                            (question, index) => (
-                                              <li
-                                                key={question.id}
-                                                className="list-group-item"
-                                              >
-                                                <strong>Q{index + 1}:</strong>{" "}
-                                                {question.question_text}
-                                                <ul>
-                                                  {JSON.parse(
-                                                    question.options
-                                                  ).map((opt, i) => (
-                                                    <li key={i}>
-                                                      {opt}
-                                                      {i ===
-                                                        question.correct_index && (
-                                                        <span className="badge bg-success ms-2">
-                                                          Correct
-                                                        </span>
+                                            (question, index) => {
+                                              // Safe parse
+                                              const parsedOptions =
+                                                Array.isArray(question.options)
+                                                  ? question.options
+                                                  : JSON.parse(
+                                                      question.options || "[]",
+                                                    );
+
+                                              return (
+                                                <li
+                                                  key={question.id}
+                                                  className="list-group-item"
+                                                >
+                                                  <strong>Q{index + 1}:</strong>{" "}
+                                                  {question.question_text}
+                                                  {/* ⬇ If there is a correct_answer_text, show it. */}
+                                                  {question.correct_answer_text ? (
+                                                    <div className="mt-2 p-2 bg-white border rounded">
+                                                      <strong
+                                                        className="text-success"
+                                                        style={{
+                                                          fontSize: "15px",
+                                                        }}
+                                                      >
+                                                        Expected Answer /
+                                                        Rubric:
+                                                      </strong>
+                                                      <p
+                                                        className="mb-0 mt-1 text-muted fst-italic"
+                                                        style={{
+                                                          fontSize: "13px",
+                                                        }}
+                                                      >
+                                                        {
+                                                          question.correct_answer_text
+                                                        }
+                                                      </p>
+                                                    </div>
+                                                  ) : (
+                                                    <ul>
+                                                      {parsedOptions.map(
+                                                        (opt, i) => (
+                                                          <li key={i}>
+                                                            {opt}
+                                                            {i ===
+                                                              question.correct_index && (
+                                                              <span className="badge bg-success ms-2">
+                                                                Correct
+                                                              </span>
+                                                            )}
+                                                          </li>
+                                                        ),
                                                       )}
-                                                    </li>
-                                                  ))}
-                                                </ul>
-                                              </li>
-                                            )
+                                                    </ul>
+                                                  )}
+                                                </li>
+                                              );
+                                            },
                                           )}
                                         </ul>
                                       ) : (
@@ -256,11 +285,10 @@ export default function AllQuestions() {
                                   </div>
                                 )}
                               </React.Fragment>
-                            ))
+                            )),
                           )}
                         </div>
 
-                        {/* Pagination Component */}
                         <div className="d-flex justify-content-center mt-20">
                           <Pagination
                             currentPage={pagination.currentPage}
