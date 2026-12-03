@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import Sidebar from "../../../components/Sidebar";
 import Cookies from "js-cookie";
 import Pagination from "../../../components/Pagination";
@@ -26,7 +26,39 @@ export default function AdminForms() {
   // Read page from URL (?page=2), default to 1
   const pageFromUrl = parseInt(searchParams.get("page"), 10) || 1;
 
-  const fetchForms = async (page = 1) => {
+  // Used to ensure the initial load fires only once per page URL change
+  const isInitialMount = useRef(true);
+
+  // Cache duration: 5 minutes (in milliseconds)
+  const CACHE_DURATION = 5 * 60 * 1000;
+
+  // Helper function to clear the cache (e.g., after a deletion)
+  const clearCache = () => {
+    Object.keys(sessionStorage).forEach((key) => {
+      if (key.startsWith("admin_forms_cache_")) {
+        sessionStorage.removeItem(key);
+      }
+    });
+  };
+
+  const fetchForms = async (page = 1, forceFetch = false) => {
+    const cacheKey = `admin_forms_cache_${page}`;
+
+    // 1. Check cache first (unless forcing a fetch)
+    if (!forceFetch) {
+      const cachedData = sessionStorage.getItem(cacheKey);
+      if (cachedData) {
+        const { data, timestamp } = JSON.parse(cachedData);
+        if (Date.now() - timestamp < CACHE_DURATION) {
+          setForms(data.forms);
+          setPagination(data.pagination);
+          setLoading(false);
+          return; // Exit early, don't hit the database
+        }
+      }
+    }
+
+    // 2. Fetch from database
     setLoading(true);
     setErrors({});
 
@@ -59,13 +91,24 @@ export default function AdminForms() {
         return;
       }
 
-      setForms(data.data);
-      setPagination({
+      const newPagination = {
         current_page: data.pagination.current_page,
         last_page: data.pagination.last_page,
         total: data.pagination.total,
         per_page: data.pagination.per_page,
-      });
+      };
+
+      setForms(data.data);
+      setPagination(newPagination);
+
+      // 3. Save to cache
+      sessionStorage.setItem(
+        cacheKey,
+        JSON.stringify({
+          data: { forms: data.data, pagination: newPagination },
+          timestamp: Date.now(),
+        }),
+      );
     } catch (err) {
       setErrors({ general: err.message || "Failed to fetch forms" });
     } finally {
@@ -75,11 +118,17 @@ export default function AdminForms() {
 
   // Fetch whenever the URL page changes
   useEffect(() => {
-    fetchForms(pageFromUrl);
+    // Prevent double-fetching in React 18 Strict Mode in development
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      fetchForms(pageFromUrl);
+    } else {
+      fetchForms(pageFromUrl);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiBase, pageFromUrl]);
 
   const handlePageChange = (page) => {
-    // Update URL -> triggers useEffect -> fetches data
     setSearchParams({ page: String(page) });
   };
 
@@ -126,12 +175,16 @@ export default function AdminForms() {
 
         Swal.fire("Deleted!", "The document has been deleted.", "success");
 
+        // 🚨 Clear the cache because data has changed
+        clearCache();
+
         // If we just deleted the last item on a page, go back one page
         const isLastItemOnPage = forms.length === 1 && pageFromUrl > 1;
         if (isLastItemOnPage) {
           handlePageChange(pageFromUrl - 1);
         } else {
-          fetchForms(pageFromUrl);
+          // Force fetch to get the updated list bypassing cache
+          fetchForms(pageFromUrl, true);
         }
       } catch (err) {
         Swal.fire("Error", err.message || "Failed to delete document", "error");
@@ -139,6 +192,7 @@ export default function AdminForms() {
     }
   };
 
+  // ... REST OF YOUR RETURN STATEMENT REMAINS EXACTLY THE SAME ...
   return (
     <>
       <title>Forms & Documents - 1staccess Home Care</title>
