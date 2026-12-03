@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import Sidebar from "../../../components/Sidebar";
 import Cookies from "js-cookie";
 import Pagination from "../../../components/Pagination";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { formatDate } from "../../../utils/DateFormatter";
 import MyHeader from "../../../components/MyHeader";
 import { PATHS } from "../../../router";
+import Swal from "sweetalert2";
 
 export default function AdminForms() {
   const [forms, setForms] = useState([]);
@@ -20,6 +21,10 @@ export default function AdminForms() {
   const apiBase = import.meta.env.VITE_API_URL;
 
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Read page from URL (?page=2), default to 1
+  const pageFromUrl = parseInt(searchParams.get("page"), 10) || 1;
 
   const fetchForms = async (page = 1) => {
     setLoading(true);
@@ -33,7 +38,6 @@ export default function AdminForms() {
       const csrfToken = Cookies.get("XSRF-TOKEN");
       const authToken = localStorage.getItem("auth_token");
 
-      // ⬇ Changed to the new endpoint
       const response = await fetch(
         `${apiBase}/api/admin/dashboard/get-forms?page=${page}`,
         {
@@ -54,7 +58,7 @@ export default function AdminForms() {
         setErrors({ general: data.message || "Failed to fetch forms" });
         return;
       }
-      
+
       setForms(data.data);
       setPagination({
         current_page: data.pagination.current_page,
@@ -69,12 +73,70 @@ export default function AdminForms() {
     }
   };
 
+  // Fetch whenever the URL page changes
   useEffect(() => {
-    fetchForms();
-  }, [apiBase]);
+    fetchForms(pageFromUrl);
+  }, [apiBase, pageFromUrl]);
 
   const handlePageChange = (page) => {
-    fetchForms(page);
+    // Update URL -> triggers useEffect -> fetches data
+    setSearchParams({ page: String(page) });
+  };
+
+  const deleteDocument = async (formId) => {
+    const confirmResult = await Swal.fire({
+      title: "Are you sure?",
+      text: "You won't be able to revert this!",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#3085d6",
+      cancelButtonColor: "#d33",
+      confirmButtonText: "Yes, delete it!",
+    });
+
+    const formID = parseInt(formId);
+
+    if (confirmResult.isConfirmed) {
+      try {
+        await fetch(`${apiBase}/sanctum/csrf-cookie`, {
+          credentials: "include",
+        });
+
+        const response = await fetch(
+          `${apiBase}/api/admin/dashboard/delete-form/${formID}`,
+          {
+            credentials: "include",
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${localStorage.getItem("auth_token")}`,
+            },
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          Swal.fire(
+            "Error",
+            data.message || "Failed to delete document",
+            "error",
+          );
+          return;
+        }
+
+        Swal.fire("Deleted!", "The document has been deleted.", "success");
+
+        // If we just deleted the last item on a page, go back one page
+        const isLastItemOnPage = forms.length === 1 && pageFromUrl > 1;
+        if (isLastItemOnPage) {
+          handlePageChange(pageFromUrl - 1);
+        } else {
+          fetchForms(pageFromUrl);
+        }
+      } catch (err) {
+        Swal.fire("Error", err.message || "Failed to delete document", "error");
+      }
+    }
   };
 
   return (
@@ -104,7 +166,10 @@ export default function AdminForms() {
                     </span>
                     <a href="#">Forms & Documents</a>
                   </div>
-                  <Link to={PATHS.ADMIN_UPLOAD_FORMS} className="btn btn-primary mt-10">
+                  <Link
+                    to={PATHS.ADMIN_UPLOAD_FORMS}
+                    className="btn btn-primary mt-10"
+                  >
                     Upload
                   </Link>
                 </div>
@@ -141,17 +206,31 @@ export default function AdminForms() {
                                 <p className="mb-1">
                                   {formatDate(form.created_at)}
                                 </p>
-                                
                               </div>
                               <div>
                                 <Link
                                   to={`${apiBase}/storage/${form.document_path}`}
-                                //   className="btn-sm btn-primary"
+                                  title="View document"
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
                                   <i className="ri-eye-line fs-24" />
                                 </Link>
+                              </div>
+                              <div>
+                                <a
+                                  title="Delete document"
+                                  href="#"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    deleteDocument(form.id);
+                                  }}
+                                >
+                                  <i
+                                    className="ri-delete-bin-line fs-24"
+                                    style={{ color: "#dc3545" }}
+                                  />
+                                </a>
                               </div>
                             </div>
                           ))
@@ -160,7 +239,7 @@ export default function AdminForms() {
                             No forms uploaded yet.
                           </div>
                         )}
-                        
+
                         <Pagination
                           currentPage={pagination.current_page}
                           lastPage={pagination.last_page}
