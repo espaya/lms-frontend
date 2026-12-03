@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import Cookies from "js-cookie";
+import { formatDate } from "../../../utils/DateFormatter";
 
-export default function AttemptSummary({ apiBase, topic, setErrors }) {
+export default function AttemptSummary({
+  apiBase,
+  topic,
+  setErrors,
+  score,
+  isTheoryQuiz,
+}) {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
 
@@ -10,7 +17,6 @@ export default function AttemptSummary({ apiBase, topic, setErrors }) {
 
     const fetchSummary = async () => {
       try {
-        // First get CSRF token
         await fetch(`${apiBase}/sanctum/csrf-cookie`, {
           credentials: "include",
         });
@@ -30,7 +36,7 @@ export default function AttemptSummary({ apiBase, topic, setErrors }) {
             },
             credentials: "include",
             cache: "no-store",
-          }
+          },
         );
 
         const data = await response.json();
@@ -48,8 +54,8 @@ export default function AttemptSummary({ apiBase, topic, setErrors }) {
     };
 
     fetchSummary();
-
-    setInterval(() => fetchSummary(), 2000);
+    const intervalId = setInterval(fetchSummary, 10000);
+    return () => clearInterval(intervalId);
   }, [apiBase, topic, setErrors]);
 
   if (error) {
@@ -59,7 +65,7 @@ export default function AttemptSummary({ apiBase, topic, setErrors }) {
         {error.includes("Session expired") && (
           <button
             onClick={() => window.location.reload()}
-            className="btn btn-link p-0 ml-2"
+            className="btn btn-link p-0 ms-2"
           >
             Refresh
           </button>
@@ -72,26 +78,25 @@ export default function AttemptSummary({ apiBase, topic, setErrors }) {
     return <div className="text-info mt-20">Loading summary...</div>;
   }
 
+  // ⬇ ONLY show "Waiting" if it's a Theory quiz
+  const isWaitingForGrade = isTheoryQuiz === true;
+
+  // Calculate percentage safely (avoids division by zero)
+  const scorePercentage =
+    summary.total > 0 ? Math.round((summary.score / summary.total) * 100) : 0;
+
   return (
     <div className="alert alert-info mt-20">
       <strong>Attempt Summary:</strong>
-      <p>
+      <p className="mb-0 mt-2">
         Attempted: {summary.total}
         <br />
-        Score: {summary.score} / {summary.total}
+        Score:{" "}
+        {isWaitingForGrade
+          ? "Waiting for results from Admin"
+          : `${summary.score} / ${summary.total} (${scorePercentage}%)`}
         <br />
-        Date:{" "}
-        {`${new Date(summary.created_at).toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })} | ${new Date(summary.created_at)
-          .toLocaleTimeString("en-US", {
-            hour: "numeric",
-            minute: "2-digit",
-            hour12: true,
-          })
-          .toLowerCase()}`}
+        Date: {`${formatDate(summary.created_at)}`}
       </p>
     </div>
   );

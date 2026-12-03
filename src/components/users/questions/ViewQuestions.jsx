@@ -30,20 +30,15 @@ export default function ViewQuestions({
   const csrfToken = Cookies.get("XSRF-TOKEN");
   const [answered, setAnswered] = useState({});
 
-  // ⬇ SAFE PARSER: Prevents React from crashing on malformed DB strings
   const safeParseOptions = (options) => {
-    if (Array.isArray(options)) return options; // Already an array
-    
+    if (Array.isArray(options)) return options;
+    if (!options) return [];
     if (typeof options === "string") {
       try {
         const parsed = JSON.parse(options);
-        // If JSON.parse returns a string (double-encoded), try parsing it again
-        if (typeof parsed === "string") {
-          return JSON.parse(parsed);
-        }
+        if (typeof parsed === "string") return JSON.parse(parsed);
         return Array.isArray(parsed) ? parsed : [parsed];
       } catch (e) {
-        // If it's a plain string like "A. using a...", wrap it in an array
         return [options];
       }
     }
@@ -56,7 +51,6 @@ export default function ViewQuestions({
   };
 
   useEffect(() => {
-    // get submitted answers
     fetchSubmittedAnswers(
       topic,
       setSubmittedAnswers,
@@ -66,7 +60,6 @@ export default function ViewQuestions({
     );
   }, [submittedTopics, topic]);
 
-  // Add this function to explicitly capture signature
   const captureSignature = () => {
     if (sigPadRef.current && !sigPadRef.current.isEmpty()) {
       const trimmed = trimCanvas.default
@@ -88,10 +81,20 @@ export default function ViewQuestions({
     const topicQuestions = questionsByTopic[topicId] || [];
 
     let correct = 0;
+    let totalMCQs = 0;
+    let totalTheories = 0;
+
     topicQuestions.forEach((q) => {
       const userAnswer = answers[q.id];
-      if (userAnswer !== undefined && userAnswer === q.correct_index) {
-        correct++;
+      const isTheory = !q.options || q.options === "[]" || q.options === "";
+
+      if (isTheory) {
+        totalTheories++;
+      } else {
+        totalMCQs++;
+        if (userAnswer !== undefined && userAnswer === q.correct_index) {
+          correct++;
+        }
       }
     });
 
@@ -110,41 +113,42 @@ export default function ViewQuestions({
       },
     }));
 
-    // ✅ Check if score is less than 80%
-    const scorePercentage = (correct / totalQuestions) * 100;
-    if (scorePercentage < 80) {
-      Swal.fire({
-        icon: "warning",
-        title: "Retake Required",
-        text: `Your score is ${scorePercentage.toFixed(
-          2,
-        )}%. You need at least 80% to submit. Please retake the quiz.`,
-      });
-      setLoading(false);
-      return; // stop submission
+    if (totalMCQs > 0) {
+      const scorePercentage = (correct / totalMCQs) * 100;
+      if (scorePercentage < 80) {
+        Swal.fire({
+          icon: "warning",
+          title: "Retake Required",
+          text: `Your score is ${scorePercentage.toFixed(2)}%. You need at least 80% to submit. Please retake the quiz.`,
+        });
+        setLoading(false);
+        return;
+      }
     }
 
-    // Explicitly capture signature before submission
     const currentSignature = captureSignature();
     if (!currentSignature) {
       setErrors({ signature: ["Please provide a valid signature"] });
       return;
     }
 
-    // Prepare payload with signature
     const payload = {
       topic_id: topicId,
       score: correct,
       total: totalQuestions,
       time: timeTaken,
-      signature: currentSignature, // Make sure this is properly set
+      signature: currentSignature,
       declaration: agreed,
-      answers: Object.entries(answers).map(([questionId, answerIndex]) => ({
-        question_id: questionId,
-        answer_index: answerIndex,
-        correct_index:
-          topicQuestions.find((q) => q.id == questionId)?.correct_index ?? null,
-      })),
+      answers: Object.entries(answers).map(([questionId, answerIndex]) => {
+        const q = topicQuestions.find((q) => q.id == questionId);
+        const isTheory = !q.options || q.options === "[]" || q.options === "";
+        return {
+          question_id: questionId,
+          answer_index: isTheory ? null : answerIndex,
+          answer_text: isTheory ? answerIndex : null,
+          correct_index: q?.correct_index ?? null,
+        };
+      }),
     };
 
     try {
@@ -168,10 +172,7 @@ export default function ViewQuestions({
       }
 
       setSubmittedTopics((prev) => ({ ...prev, [topicId]: true }));
-      setSubmittedAnswers((prev) => ({
-        ...prev,
-        [topicId]: payload.answers,
-      }));
+      setSubmittedAnswers((prev) => ({ ...prev, [topicId]: payload.answers }));
 
       Swal.fire({
         icon: "success",
@@ -194,6 +195,14 @@ export default function ViewQuestions({
     isAnswered(apiBase, setErrors, setAnswered, csrfToken, topic);
   }, [topic, apiBase, csrfToken]);
 
+  // Calculate if the quiz is purely theory (for the UI)
+  let totalMCQs = 0;
+  questions.forEach((q) => {
+    const parsedOptions = safeParseOptions(q.options);
+    if (parsedOptions.length > 0) totalMCQs++;
+  });
+  const isTheoryQuiz = totalMCQs === 0 && questions.length > 0;
+
   return (
     <>
       {errors &&
@@ -206,7 +215,7 @@ export default function ViewQuestions({
         ))}
       <p className="text-info mx-auto text-center">
         <a
-          download={fileName} // suggested filename
+          download={fileName}
           href={`${apiBase}/view-question-file/${fileName}`}
         >
           Download Handout Before Taking The Quiz
@@ -230,16 +239,22 @@ export default function ViewQuestions({
                         options,
                         correct_index,
                         user_answer,
+                        answer_text, // ⬅ Grab the theory answer
                         is_correct,
                       } = answer;
 
-                      // ⬇ Use the safe parser here
                       const parsedOptions = safeParseOptions(options);
+                      const isTheory = parsedOptions.length === 0;
+
+                      // ⬇ The actual answer is either user_answer (MCQ) or answer_text (Theory)
+                      const displayAnswer = user_answer || answer_text;
 
                       return (
                         <li key={id} className="list-group-item">
                           <strong>Q{index + 1}:</strong> {question_text}{" "}
-                          {is_correct ? (
+                          {isTheory ? (
+                            <span className="text-info ms-2">(Theory)</span>
+                          ) : is_correct ? (
                             <span
                               style={{ color: "green", fontWeight: "bold" }}
                             >
@@ -250,62 +265,32 @@ export default function ViewQuestions({
                               ❌ Wrong
                             </span>
                           )}
-                          <div>
-                            {parsedOptions.length > 0 ? (
+                          <div className="mt-2">
+                            {isTheory ? (
+                              <div className="p-2 bg-white border rounded">
+                                <strong>Your Answer:</strong>
+                                <p className="mb-0 text-muted">
+                                  {displayAnswer || "No answer provided."}
+                                </p>
+                              </div>
+                            ) : (
                               parsedOptions.map((opt, i) => {
                                 const isUserChoice = i === user_answer;
-                                const isRightAnswer = i === correct_index;
-
-                                let optionStyle = {};
-                                if (isUserChoice && is_correct === true) {
-                                  optionStyle = {
-                                    color: "green",
-                                    fontWeight: "bold",
-                                  };
-                                } else if (
-                                  isUserChoice &&
-                                  is_correct === false
-                                ) {
-                                  optionStyle = {
-                                    color: "red",
-                                    fontWeight: "bold",
-                                  };
-                                } else if (isRightAnswer) {
-                                  optionStyle = { color: "blue" };
-                                }
-
                                 return (
                                   <div key={i} className="form-check">
                                     <input
                                       type="radio"
-                                      name={`question-${id ?? "unknown"}`}
-                                      value={i}
-                                      className="form-check-input"
                                       checked={isUserChoice}
                                       disabled
                                       readOnly
+                                      className="form-check-input"
                                     />
-                                    <label
-                                      className="form-check-label"
-                                      style={optionStyle}
-                                    >
+                                    <label className="form-check-label">
                                       {opt}
                                     </label>
-                                    {isRightAnswer && (
-                                      <span
-                                        style={{
-                                          marginLeft: "10px",
-                                          color: "blue",
-                                        }}
-                                      >
-                                        (Correct Answer)
-                                      </span>
-                                    )}
                                   </div>
                                 );
                               })
-                            ) : (
-                              <p>No options available</p>
                             )}
                           </div>
                         </li>
@@ -313,45 +298,65 @@ export default function ViewQuestions({
                     })
                   : // ANSWERING MODE
                     questions.map((question, qIndex) => {
-                      // ⬇ Use the safe parser here as well
-                      const options = safeParseOptions(question.options);
+                      const parsedOptions = safeParseOptions(question.options);
+                      const isTheory =
+                        parsedOptions.length === 0 ||
+                        question.options === "[]" ||
+                        question.options === "" ||
+                        question.options === null;
 
                       return (
                         <li key={question.id} className="list-group-item">
                           <strong>Q{qIndex + 1}:</strong>{" "}
                           {question.question_text}
-                          <div>
-                            {options.map((opt, i) => (
-                              <div key={i} className="form-check">
-                                <input
-                                  type="radio"
-                                  name={`question-${question.id}`}
-                                  value={i}
-                                  className="form-check-input"
-                                  required
-                                  onChange={(e) =>
-                                    handleAnswerChange(
-                                      topic,
-                                      question.id,
-                                      parseInt(e.target.value),
-                                    )
-                                  }
-                                />
-                                <label className="form-check-label">
-                                  {opt}
-                                </label>
-                              </div>
-                            ))}
+                          <div className="mt-2">
+                            {isTheory ? (
+                              <textarea
+                                className="form-control"
+                                rows="3"
+                                placeholder="Type your answer here..."
+                                value={
+                                  studentAnswers[topic]?.[question.id] || ""
+                                }
+                                onChange={(e) =>
+                                  handleAnswerChange(
+                                    topic,
+                                    question.id,
+                                    e.target.value,
+                                  )
+                                }
+                              />
+                            ) : (
+                              parsedOptions.map((opt, i) => (
+                                <div key={i} className="form-check">
+                                  <input
+                                    type="radio"
+                                    name={`question-${question.id}`}
+                                    value={i}
+                                    className="form-check-input"
+                                    required
+                                    onChange={(e) =>
+                                      handleAnswerChange(
+                                        topic,
+                                        question.id,
+                                        parseInt(e.target.value),
+                                      )
+                                    }
+                                  />
+                                  <label className="form-check-label">
+                                    {opt}
+                                  </label>
+                                </div>
+                              ))
+                            )}
                           </div>
                         </li>
                       );
                     })}
               </ul>
 
-              {/* Signature Pad + Declaration + Submit button only if NOT answered */}
               {answered === false && (
                 <>
-                  {/* Signature Pad */}
                   <div className="mt-20">
                     <div>
                       <strong>Signature:</strong>
@@ -364,11 +369,11 @@ export default function ViewQuestions({
                             penColor="black"
                             ref={sigPadRef}
                             canvasProps={{
-                              className: "signature-canvas border w-100", // w-100 = fill column width
+                              className: "signature-canvas border w-100",
                               style: {
                                 backgroundColor: "#f8f9fa",
                                 height: "150px",
-                              }, // fixed height, flexible width
+                              },
                             }}
                             onEnd={() => {
                               if (
@@ -418,7 +423,6 @@ export default function ViewQuestions({
                     </div>
                   )}
 
-                  {/* Declaration */}
                   <div className="form-check mt-20">
                     <input
                       type="checkbox"
@@ -438,8 +442,11 @@ export default function ViewQuestions({
                     </small>
                   )}
 
-                  {/* Submit button */}
-                  <button type="submit" className="btn btn-primary mt-20" disabled={loading}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary mt-20"
+                    disabled={loading}
+                  >
                     {loading ? "Processing..." : "Submit Answers"}
                   </button>
                 </>
@@ -449,6 +456,8 @@ export default function ViewQuestions({
                 apiBase={apiBase}
                 topic={topic}
                 setErrors={setErrors}
+                score={gradesByTopic[topic]?.correct || 0}
+                isTheoryQuiz={isTheoryQuiz} // ⬅ Pass this down
               />
             </form>
           ) : (
