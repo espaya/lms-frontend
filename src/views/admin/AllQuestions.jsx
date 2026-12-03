@@ -4,11 +4,12 @@ import MyHeader from "../../components/MyHeader";
 import Sidebar from "../../components/Sidebar";
 import AllQuestionsTopic from "../../components/admin/AllQuestionsTopic";
 import Pagination from "../../components/Pagination";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PATHS } from "../../router";
 
 export default function AllQuestions() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [questions, setQuestions] = useState([]);
   const [pagination, setPagination] = useState({
     currentPage: 1,
@@ -21,6 +22,9 @@ export default function AllQuestions() {
   const apiBase = import.meta.env.VITE_API_URL;
   const [visibleQuestions, setVisibleQuestions] = useState({});
   const [questionsByTopic, setQuestionsByTopic] = useState({});
+
+  // Read page from URL (?page=2), default to 1
+  const pageFromUrl = parseInt(searchParams.get("page"), 10) || 1;
 
   const fetchQuestions = async (page = 1) => {
     setLoading(true);
@@ -66,12 +70,14 @@ export default function AllQuestions() {
     }
   };
 
+  // Fetch whenever the URL page changes
   useEffect(() => {
-    fetchQuestions();
-  }, []);
+    fetchQuestions(pageFromUrl);
+  }, [pageFromUrl]);
 
   const handlePageChange = (page) => {
-    fetchQuestions(page);
+    // Update URL -> triggers useEffect -> fetches data
+    setSearchParams({ page: String(page) });
   };
 
   const fetchQuestionsForTopic = async (topicId) => {

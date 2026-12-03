@@ -4,7 +4,7 @@ import Sidebar from "../../components/Sidebar";
 import Cookies from "js-cookie";
 import Pagination from "../../components/Pagination";
 import { PATHS } from "../../router";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useRef } from "react";
 import { formatDate } from "../../utils/DateFormatter";
 
@@ -22,6 +22,10 @@ export default function Reports() {
   const reportRef = useRef(null);
 
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Read page from URL (?page=2), default to 1
+  const pageFromUrl = parseInt(searchParams.get("page"), 10) || 1;
 
   const fetchReports = async (page = 1) => {
     setLoading(true);
@@ -69,12 +73,14 @@ export default function Reports() {
     }
   };
 
+  // Fetch whenever the URL page changes
   useEffect(() => {
-    fetchReports();
-  }, [apiBase]);
+    fetchReports(pageFromUrl);
+  }, [apiBase, pageFromUrl]);
 
   const handlePageChange = (page) => {
-    fetchReports(page);
+    // Update URL -> triggers useEffect -> fetches data
+    setSearchParams({ page: String(page) });
   };
 
   return (

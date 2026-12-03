@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import MyHeader from "../../components/MyHeader";
 import Sidebar from "../../components/Sidebar";
 import Cookies from "js-cookie";
-import Pagination from "../../components/Pagination"; // You'll need to create this component
+import Pagination from "../../components/Pagination";
 import { PATHS } from "../../router";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import Swal from "sweetalert2";
 import { formatDate } from "../../utils/DateFormatter";
 
@@ -21,6 +21,11 @@ export default function PreviousUsers() {
     total: 0,
   });
   const apiBase = import.meta.env.VITE_API_URL;
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Read page from URL (?page=2), default to 1
+  const pageFromUrl = parseInt(searchParams.get("page"), 10) || 1;
 
   const fetchUsers = async (page = 1) => {
     setLoading(true);
@@ -64,12 +69,14 @@ export default function PreviousUsers() {
     }
   };
 
+  // Fetch whenever the URL page changes
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    fetchUsers(pageFromUrl);
+  }, [pageFromUrl]);
 
   const handlePageChange = (page) => {
-    fetchUsers(page);
+    // Update URL -> triggers useEffect -> fetches data
+    setSearchParams({ page: String(page) });
   };
 
   const handleDeleteUser = async (id, username) => {
@@ -84,7 +91,6 @@ export default function PreviousUsers() {
         cancelButtonText: "No",
       }).then(async (result) => {
         if (result.isConfirmed) {
-          // ✅ Proceed with deletion only if confirmed
           const response = await fetch(`${apiBase}/api/user/delete/${id}`, {
             method: "DELETE",
             credentials: "include",
@@ -265,7 +271,7 @@ export default function PreviousUsers() {
                                     style={{
                                       fontSize: "16px",
                                       marginRight: "8px",
-                                    }} // add marginRight for spacing
+                                    }}
                                     to={`${PATHS.SINGLE_USER.replace(
                                       ":username",
                                       user.name,
