@@ -1,10 +1,11 @@
+
 const exportToWord = async ({ fullname, title }) => {
   const printArea = document.getElementById("printArea");
   if (!printArea) return alert("Print area not found");
 
   const cloned = printArea.cloneNode(true);
 
-  // ============ IMAGE HANDLING (unchanged) ============
+  // ============ IMAGE HANDLING ============
   const images = cloned.querySelectorAll("img");
   const imagePromises = [];
 
@@ -66,7 +67,7 @@ const exportToWord = async ({ fullname, title }) => {
 
   await Promise.all(imagePromises);
 
-  // ============ FIX 1: BOOTSTRAP GRID → TABLE LAYOUT ============
+  // ============ BOOTSTRAP GRID → TABLE LAYOUT ============
   const rows = cloned.querySelectorAll(".row");
   rows.forEach((row) => {
     row.style.display = "table";
@@ -77,7 +78,6 @@ const exportToWord = async ({ fullname, title }) => {
   const col6 = cloned.querySelectorAll(".col-md-6");
   col6.forEach((col) => {
     col.style.display = "table-cell";
-    // 🔥 FIX: Changed width from 100% to 50%
     col.style.width = "50%"; 
     col.style.verticalAlign = "top";
     col.style.paddingRight = "12pt";
@@ -89,7 +89,7 @@ const exportToWord = async ({ fullname, title }) => {
     col.style.width = "100%";
   });
 
-  // ============ FIX 2: TABLE STYLING ============
+  // ============ TABLE STYLING ============
   const tables = cloned.querySelectorAll("table");
   tables.forEach((table) => {
     table.setAttribute("border", "1");
@@ -115,7 +115,7 @@ const exportToWord = async ({ fullname, title }) => {
 
   const content = cloned.innerHTML;
 
-  // ============ FIX 3: PROPER WORD DOCUMENT WRAPPER ============
+  // ============ PROPER WORD DOCUMENT WRAPPER ============
   const sourceHTML = `
     <html xmlns:o="urn:schemas-microsoft-com:office:office"
           xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -139,6 +139,7 @@ const exportToWord = async ({ fullname, title }) => {
           }
           div.WordSection1 { page: WordSection1; }
 
+          /* Ensure Word maps fonts correctly */
           body, p, td, th, li, strong, u, em, span, div, h1, h2, h3, h4, h5, h6 {
             font-family: 'Times New Roman', Times, serif !important;
             color: #000;
@@ -162,10 +163,8 @@ const exportToWord = async ({ fullname, title }) => {
             line-height: 1.15 !important;
           }
 
-          /* 🔥 FIX: Changed text-align from justify to left */
           p {
             margin: 0 0 6pt 0;
-            // text-align: left; 
           }
           h4 { font-size: 14pt; font-weight: bold; margin: 12pt 0 6pt 0; }
           h5 { font-size: 12pt; font-weight: bold; margin: 10pt 0 6pt 0; }
@@ -174,6 +173,8 @@ const exportToWord = async ({ fullname, title }) => {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 12pt;
+            mso-table-lspace: 0pt;
+            mso-table-rspace: 0pt;
             page-break-inside: avoid;
           }
           table th, table td {
@@ -201,6 +202,7 @@ const exportToWord = async ({ fullname, title }) => {
     </html>
   `;
 
+  // ============ DOWNLOAD ============
   const blob = new Blob(["\ufeff", sourceHTML], {
     type: "application/msword",
   });
@@ -214,5 +216,6 @@ const exportToWord = async ({ fullname, title }) => {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 };
+
 
 export default exportToWord;
