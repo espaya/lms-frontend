@@ -76,6 +76,9 @@ import AdminForms from "./views/admin/forms/AdminForms";
 import AdminUploadForms from "./views/admin/forms/AdminUploadForms";
 import PreviousUsers from "./views/admin/PreviousUsers";
 import AdminSettings from "./views/admin/AdminSettings";
+import AdminMessages from "./views/admin/AdminMessages";
+import AdminCreateMessage from "./views/admin/AdminCreateMessage";
+import AdminMessageSingle from "./views/admin/AdminMessageSingle";
 
 // Centralized route configuration with metadata
 export const ROUTE_CONFIG = {
@@ -135,6 +138,30 @@ export const ROUTE_CONFIG = {
     name: "Admin Dashboard",
     isProtected: true,
     roles: ["ADMIN"], // ✅ restrict to ADMIN only
+  },
+
+  ADMIN_MESSAGES: {
+    path: "/admin/dashboard/messages",
+    element: <AdminMessages/>,
+    name: "Admin Messages",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
+  ADMIN_CREATE_MESSAGES: {
+    path: "/admin/dashboard/messages/create",
+    element: <AdminCreateMessage/>,
+    name: "Admin Create Messages",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
+  ADMIN_MESSAGE_SINGLE: {
+    path: "/admin/dashboard/messages/:id",
+    element: <AdminMessageSingle />,
+    name: "Admin MesSingle",
+    isProtected: true,
+    roles: ["ADMIN"]
   },
 
   QUESTION_MANAGER: {

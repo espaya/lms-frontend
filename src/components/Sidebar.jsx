@@ -47,6 +47,54 @@ export default function Sidebar() {
 
           <li
             className={`nav-item dropdown ${
+              isActive(PATHS.ADMIN_MESSAGES) || isActive(PATHS.ADMIN_MESSAGES)
+                ? "active"
+                : ""
+            }`}
+          >
+            <a
+              href="#"
+              className="nav-link dropdown-toggle"
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+            >
+              <span>
+                <i className="ri-message-2-fill" />
+              </span>
+              <span className="nav-text">Message</span>
+            </a>
+            <ul
+              className="dropdown-menu dark-dropdown"
+              style={{ color: "black" }}
+            >
+              <li className={isActive(PATHS.ADMIN_MESSAGES) ? "active" : ""}>
+                <a
+                  className="dropdown-item"
+                  onClick={() => navigate(PATHS.ADMIN_MESSAGES)}
+                  style={{ cursor: "pointer" }}
+                >
+                  All Messages
+                </a>
+              </li>
+
+              <li
+                className={
+                  isActive(PATHS.ADMIN_CREATE_MESSAGES) ? "active" : ""
+                }
+              >
+                <a
+                  className="dropdown-item"
+                  onClick={() => navigate(PATHS.ADMIN_CREATE_MESSAGES)}
+                  style={{ cursor: "pointer" }}
+                >
+                  New Message
+                </a>
+              </li>
+            </ul>
+          </li>
+
+          <li
+            className={`nav-item dropdown ${
               isActive(PATHS.ALL_QUESTIONS) || isActive(PATHS.QUESTION_MANAGER)
                 ? "active"
                 : ""
@@ -121,7 +169,9 @@ export default function Sidebar() {
                 </a>
               </li>
 
-              <li className={isActive(PATHS.ADMIN_PREVIOUS_USERS) ? "active" : ""}>
+              <li
+                className={isActive(PATHS.ADMIN_PREVIOUS_USERS) ? "active" : ""}
+              >
                 <a
                   className="dropdown-item"
                   onClick={() => navigate(PATHS.ADMIN_PREVIOUS_USERS)}
