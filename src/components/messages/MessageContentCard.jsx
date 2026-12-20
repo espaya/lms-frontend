@@ -92,11 +92,6 @@ export default function MessageContentCard({ message }) {
             <i className="ri-group-line mr-1" />
             {message.recipients} recipients
           </span>
-
-          <span>
-            <i className="ri-mail-line mr-1" />
-            Message ID: {message.id}
-          </span>
         </div>
       </div>
     </div>

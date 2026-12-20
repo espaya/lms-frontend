@@ -79,6 +79,7 @@ import AdminSettings from "./views/admin/AdminSettings";
 import AdminMessages from "./views/admin/AdminMessages";
 import AdminCreateMessage from "./views/admin/AdminCreateMessage";
 import AdminMessageSingle from "./views/admin/AdminMessageSingle";
+import Notifications from "./views/admin/Notifications";
 
 // Centralized route configuration with metadata
 export const ROUTE_CONFIG = {
@@ -142,18 +143,18 @@ export const ROUTE_CONFIG = {
 
   ADMIN_MESSAGES: {
     path: "/admin/dashboard/messages",
-    element: <AdminMessages/>,
+    element: <AdminMessages />,
     name: "Admin Messages",
     isProtected: true,
-    roles: ["ADMIN"]
+    roles: ["ADMIN"],
   },
 
   ADMIN_CREATE_MESSAGES: {
     path: "/admin/dashboard/messages/create",
-    element: <AdminCreateMessage/>,
+    element: <AdminCreateMessage />,
     name: "Admin Create Messages",
     isProtected: true,
-    roles: ["ADMIN"]
+    roles: ["ADMIN"],
   },
 
   ADMIN_MESSAGE_SINGLE: {
@@ -161,7 +162,7 @@ export const ROUTE_CONFIG = {
     element: <AdminMessageSingle />,
     name: "Admin MesSingle",
     isProtected: true,
-    roles: ["ADMIN"]
+    roles: ["ADMIN"],
   },
 
   QUESTION_MANAGER: {
@@ -202,6 +203,14 @@ export const ROUTE_CONFIG = {
     name: "Preview Report",
     isProtected: true,
     roles: ["ADMIN"], // ✅ restrict to ADMIN only
+  },
+
+  NOTIFICATIONS: {
+    path: "/admin/dashboard/notifications",
+    element: <Notifications />,
+    name: "Admin Notifications",
+    isProtected: true,
+    roles: ["ADMIN"],
   },
 
   SUBJECT: {

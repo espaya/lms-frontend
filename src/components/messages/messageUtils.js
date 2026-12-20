@@ -22,12 +22,3 @@ export function addNestedReply(items, parentId, newReply) {
   });
 }
 
-export function formatDate() {
-  return new Date().toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}

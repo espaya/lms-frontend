@@ -3,6 +3,7 @@ import InfoRow from "./InfoRow";
 import { COLORS, cardStyle, sectionHeading } from "./constants";
 
 export default function MessageInformationCard({ message }) {
+  console.log('Delivery Status:', message)
   return (
     <div className="card mb-20" style={cardStyle}>
       <div className="card-body">
@@ -24,7 +25,6 @@ export default function MessageInformationCard({ message }) {
         </h4>
 
         <div className="mt-2">
-          <InfoRow label="Message ID">{message.id}</InfoRow>
           <InfoRow label="Category">{message.category}</InfoRow>
 
           <InfoRow label="Delivery status">
@@ -40,10 +40,7 @@ export default function MessageInformationCard({ message }) {
                 lineHeight: 1.4,
               }}
             >
-              <i
-                className="ri-checkbox-circle-fill"
-                style={{ fontSize: 15 }}
-              />
+              <i className="ri-checkbox-circle-fill" style={{ fontSize: 15 }} />
               <span>{message.status || "—"}</span>
             </span>
           </InfoRow>

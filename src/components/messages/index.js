@@ -7,4 +7,4 @@ export { default as MessageActionsCard } from "./MessageActionsCard";
 export { default as MessageContentCard } from "./MessageContentCard";
 export { default as MessageInformationCard } from "./MessageInformationCard";
 export { COLORS, cardStyle, initialComments, message, sectionHeading } from "./constants";
-export { addNestedReply, countReplies, formatDate } from "./messageUtils";
+export { addNestedReply, countReplies } from "./messageUtils";

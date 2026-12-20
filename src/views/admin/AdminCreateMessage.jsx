@@ -173,9 +173,12 @@ export default function AdminCreateMessage() {
                           >
                             <option value="general">General</option>
                             <option value="announcement">Announcement</option>
-                            <option value="training">Training</option>
-                            <option value="support">Support</option>
+                            <option value="birthday">Birthday</option>
                             <option value="forms">Forms</option>
+                            <option value="support">Support</option>
+                            <option value="training">Training</option>
+                            
+                            
                           </select>
 
                           {errors.category && (
