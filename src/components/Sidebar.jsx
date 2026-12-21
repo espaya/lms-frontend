@@ -47,6 +47,52 @@ export default function Sidebar() {
 
           <li
             className={`nav-item dropdown ${
+              isActive(PATHS.ALL_FORMS) || isActive(PATHS.ALL_FORMS)
+                ? "active"
+                : ""
+            }`}
+          >
+            <a
+              href="#"
+              className="nav-link dropdown-toggle"
+              data-bs-toggle="dropdown"
+              aria-expanded="false"
+            >
+              <span>
+                <i className="ri-survey-fill" />
+              </span>
+              <span className="nav-text">Forms</span>
+            </a>
+            <ul
+              className="dropdown-menu dark-dropdown"
+              style={{ color: "black" }}
+            >
+              <li className={isActive(PATHS.ALL_FORMS) ? "active" : ""}>
+                <a
+                  className="dropdown-item"
+                  onClick={() => navigate(PATHS.ALL_FORMS)}
+                  style={{ cursor: "pointer" }}
+                >
+                  All Forms
+                </a>
+              </li>
+
+              <li
+                className={isActive(PATHS.FORM_BUILDER_CREATE) ? "active" : ""}
+              >
+                <a
+                  className="dropdown-item"
+                  onClick={() => navigate(PATHS.FORM_BUILDER_CREATE)}
+                  style={{ cursor: "pointer" }}
+                >
+                  New Form
+                </a>
+              </li>
+            </ul>
+          </li>
+
+          <li
+            className={`nav-item dropdown ${
               isActive(PATHS.ADMIN_MESSAGES) || isActive(PATHS.ADMIN_MESSAGES)
                 ? "active"
                 : ""

@@ -80,6 +80,9 @@ import AdminMessages from "./views/admin/AdminMessages";
 import AdminCreateMessage from "./views/admin/AdminCreateMessage";
 import AdminMessageSingle from "./views/admin/AdminMessageSingle";
 import Notifications from "./views/admin/Notifications";
+import FormBuilder from "./views/admin/forms_builder/FormBuilder";
+import AllBuiltForms from "./views/admin/forms_builder/AllBuiltForms";
+import FormPreview from "./views/admin/forms_builder/FormPreview";
 
 // Centralized route configuration with metadata
 export const ROUTE_CONFIG = {
@@ -293,6 +296,41 @@ export const ROUTE_CONFIG = {
     isProtected: true,
     roles: ["ADMIN"], // ✅ restrict to ADMIN only
   },
+
+
+  ALL_FORMS: {
+    path: "/admin/dashboard/forms",
+    element: <AllBuiltForms/>,
+    name: "All Form",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
+  PREVIEW_FORMS: {
+    path: "/admin/dashboard/forms/:id",
+    element: <FormPreview/>,
+    name: "All Form",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
+  FORM_BUILDER_CREATE: {
+    path: "/admin/dashboard/forms/builder",
+    element: <FormBuilder/>,
+    name: "Form Builder",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
+
+  EDIT_FORMS: {
+    path: "/admin/dashboard/forms/:id/edit",
+    element: <FormBuilder/>,
+    name: "All Form",
+    isProtected: true,
+    roles: ["ADMIN"]
+  },
+
 
   SIGNED_ATTENDANCE: {
     path: "/admin/dashboard/users/:username/forms/attendance",
