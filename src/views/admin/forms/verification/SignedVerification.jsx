@@ -111,14 +111,18 @@ export default function SignedVerificationForms() {
 
                         {/* Body */}
                         <div className="col-md-12" style={{ padding: 0 }}>
-                          <p style={{ marginBottom: "30px" }}>
-                            Employee Name:{" "}
-                            <strong>
-                              <u>{fullname ?? "N/A"}</u>
-                            </strong>
-                          </p>
+                          <div className="row">
+                            <div className="col-md-12">
+                              <p style={{ marginBottom: "30px" }}>
+                                Employee Name:{" "}
+                                <strong>
+                                  <u>{fullname ?? "N/A"}</u>
+                                </strong>
+                              </p>
+                            </div>
+                          </div>
 
-                          <div className="row" style={{ marginBottom: "20px" }}>
+                      <div className="row" style={{ marginBottom: "20px" }}>
                             <div className="col-md-6 mb-3">
                               <p style={{ margin: 0 }}>
                                 Check Off Discipline Needing Verification:
