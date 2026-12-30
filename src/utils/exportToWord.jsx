@@ -296,20 +296,55 @@ const exportToWord = async ({ fullname, title } = {}) => {
           img.style.height = "auto";
 
           // Preserve signature aspect ratio.
-          if (img.classList.contains("signature")) {
-            const signatureWidth = 120;
+          // =============================================
+          // STANDARDIZE SIGNATURE DIMENSIONS
+          // =============================================
 
-            const signatureHeight = Math.max(
-              1,
-              Math.round((prepared.height / prepared.width) * signatureWidth),
-            );
+          if (img.classList.contains("signature")) {
+            // Remove unnecessary whitespace around the signature.
+            const signature = await cropSignatureImage(prepared.dataUrl);
+
+            // Replace the original image with the cropped version.
+            img.setAttribute("src", signature.dataUrl);
+
+            // Standard signature display boundaries.
+            const MAX_SIGNATURE_WIDTH = 160;
+            const MAX_SIGNATURE_HEIGHT = 55;
+
+            // Preserve the original aspect ratio.
+            const aspectRatio = signature.width / signature.height;
+
+            let signatureWidth = MAX_SIGNATURE_WIDTH;
+            let signatureHeight = signatureWidth / aspectRatio;
+
+            // Fit inside the standard display area.
+            if (signatureHeight > MAX_SIGNATURE_HEIGHT) {
+              signatureHeight = MAX_SIGNATURE_HEIGHT;
+              signatureWidth = signatureHeight * aspectRatio;
+            }
+
+            signatureWidth = Math.max(1, Math.round(signatureWidth));
+            signatureHeight = Math.max(1, Math.round(signatureHeight));
 
             img.setAttribute("width", String(signatureWidth));
             img.setAttribute("height", String(signatureHeight));
 
             img.style.width = `${signatureWidth}px`;
             img.style.height = `${signatureHeight}px`;
+            img.style.maxWidth = `${MAX_SIGNATURE_WIDTH}px`;
+            img.style.maxHeight = `${MAX_SIGNATURE_HEIGHT}px`;
             img.style.objectFit = "contain";
+            img.style.display = "inline-block";
+            img.style.verticalAlign = "middle";
+
+            console.info("Signature standardized:", {
+              originalWidth: prepared.width,
+              originalHeight: prepared.height,
+              croppedWidth: signature.width,
+              croppedHeight: signature.height,
+              displayWidth: signatureWidth,
+              displayHeight: signatureHeight,
+            });
           } else {
             const maxWidth = 500;
 
