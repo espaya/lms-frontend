@@ -548,7 +548,7 @@ export default function SignedMainForms() {
                               Summarize special skills and qualifications
                               required from employment or other experiences that
                               may qualify you to work with this company:
-                            </strong>
+                            </strong>{" "}
                             {data?.special_skills_qualifications || "N/A"}
                           </p>
                         </section>
@@ -788,10 +788,92 @@ export default function SignedMainForms() {
                               marginBottom: "15px",
                             }}
                           >
-                            Emergency Address
+                            In case of emergency notify:
                           </h5>
                           <p>
                             {`${data?.emergency_address?.emergency_address || ""}, ${data?.emergency_address?.emergency_city || ""}, ${data?.emergency_address?.emergency_state || ""} ${data?.emergency_address?.emergency_zip || ""}`}
+                          </p>
+
+                          <h5
+                            style={{
+                              fontSize: "12pt",
+                              fontWeight: "bold",
+                              borderBottom: "1px solid #000",
+                              paddingBottom: "5px",
+                              marginBottom: "15px",
+                            }}
+                          >
+                            INITIAL Conditions of Employment - please read
+                            carefully
+                          </h5>
+
+                          <p>
+                            Reporting to work with impaired abilities; or the
+                            possession, consumption or distribution of drugs or
+                            alcohol on company premises and/or worksites, shall
+                            be grounds for disciplinary action, including
+                            discharge. A condition of employment includes
+                            willingness on the part of applicant or employee to
+                            agree to the terms put forth by 1st Access Home Care
+                            Incorporated. We are committed to operating a drug
+                            free workplace. Violations of our drug and alcohol
+                            policy will result in dismissal.{" "}
+                          </p>
+                          <p>
+                            It is understood and agreed upon that any
+                            misrepresentation by me in this application will be
+                            sufficient cause for cancellation of this
+                            application and/or separation from the employer’s
+                            service if I have been employed. Furthermore, I
+                            understand that just as I am free to resign anytime,
+                            the Employer reserves the right to terminate my
+                            contract at any time, with or without cause and
+                            without prior notice. I understand that no
+                            representative of the employer has the authority to
+                            make any assurances to the contrary.{" "}
+                          </p>
+                          <p>
+                            I give the employer the right to investigate all
+                            police, driving and personal records and references
+                            if job related. I hereby release from liability the
+                            Employer and it’s representatives for seeking such
+                            information and all other persons, corporations or
+                            organizations for furnishing such information.{" "}
+                          </p>
+                          <p>
+                            The Employer is an Equal Opportunity Employer. The
+                            Employer does not discriminate in employment and no
+                            question on this application is used for the purpose
+                            of limiting or excusing any applicant’s
+                            consideration for employment on a basis prohibited
+                            by local, state or Federal law.{" "}
+                          </p>
+                          <p>
+                            Any controversy of any kind arising between the
+                            parties under this agreement or otherwise (or any
+                            agent, officer, director or affiliate of any party),
+                            including but not limited to common law, statutory,
+                            tort or contract claims, will be submitted to
+                            mediation and failing settlement in mediation, to
+                            binding arbitration. Unless otherwise agreed
+                            mediation and arbitration designated by staff
+                            professionals will govern any mediation and
+                            arbitration. The parties will select the mediator or
+                            arbitrator from the designated company panel of
+                            mediators and will notify the designated company, in
+                            writing, to initiate the selection process. The
+                            arbitration will be subject to and governed by the
+                            provisions of the Federal Arbitration Act. 9 U.S.C
+                            Section1-et seq. The parties hereto stipulate that
+                            this agreement involves matters affecting interstate
+                            commerce.{" "}
+                          </p>
+                          <p>
+                            This application is current for 90 days. At the
+                            conclusion of this time if I have not heard from the
+                            Employer and still wish to be considered for
+                            employment, it will be necessary to fill out a new
+                            application.{" "}
                           </p>
                         </section>
                         {/* Signature Block */}
