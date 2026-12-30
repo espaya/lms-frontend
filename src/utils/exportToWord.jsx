@@ -100,6 +100,115 @@ const prepareImage = async (source) => {
   }
 };
 
+// Trim empty/white margins around a signature.
+const cropSignatureImage = async (source) => {
+  const image = new Image();
+  image.src = source;
+
+  await new Promise((resolve, reject) => {
+    if (image.complete && image.naturalWidth > 0) {
+      resolve();
+      return;
+    }
+
+    image.onload = resolve;
+    image.onerror = () =>
+      reject(new Error("Unable to load signature for cropping."));
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+
+  const context = canvas.getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  if (!context) {
+    throw new Error("Unable to process signature canvas.");
+  }
+
+  context.drawImage(image, 0, 0);
+
+  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+
+  const { data, width, height } = imageData;
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  // Detect visible signature pixels.
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = (y * width + x) * 4;
+
+      const r = data[index];
+      const g = data[index + 1];
+      const b = data[index + 2];
+      const alpha = data[index + 3];
+
+      const isVisible = alpha > 20 && (r < 248 || g < 248 || b < 248);
+
+      if (isVisible) {
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
+    }
+  }
+
+  // Keep the original if no signature content is detected.
+  if (maxX < 0 || maxY < 0) {
+    return {
+      dataUrl: source,
+      width,
+      height,
+    };
+  }
+
+  // Add a little breathing room around the signature.
+  const padding = 5;
+
+  minX = Math.max(0, minX - padding);
+  minY = Math.max(0, minY - padding);
+  maxX = Math.min(width - 1, maxX + padding);
+  maxY = Math.min(height - 1, maxY + padding);
+
+  const croppedWidth = maxX - minX + 1;
+  const croppedHeight = maxY - minY + 1;
+
+  const croppedCanvas = document.createElement("canvas");
+  croppedCanvas.width = croppedWidth;
+  croppedCanvas.height = croppedHeight;
+
+  const croppedContext = croppedCanvas.getContext("2d");
+
+  if (!croppedContext) {
+    throw new Error("Unable to create cropped signature.");
+  }
+
+  croppedContext.drawImage(
+    canvas,
+    minX,
+    minY,
+    croppedWidth,
+    croppedHeight,
+    0,
+    0,
+    croppedWidth,
+    croppedHeight,
+  );
+
+  return {
+    dataUrl: croppedCanvas.toDataURL("image/png"),
+    width: croppedWidth,
+    height: croppedHeight,
+  };
+};
+
 const exportToWord = async ({ fullname, title } = {}) => {
   const printArea = document.getElementById("printArea");
 
@@ -196,7 +305,6 @@ const exportToWord = async ({ fullname, title } = {}) => {
             );
 
             img.setAttribute("width", String(signatureWidth));
-
             img.setAttribute("height", String(signatureHeight));
 
             img.style.width = `${signatureWidth}px`;
