@@ -146,139 +146,166 @@ export default function SignedMainForms() {
                         )}
 
                         {/* Personal Info */}
-                        <section style={{ marginBottom: "30px" }}>
-                          <h5
-                            style={{
-                              fontSize: "12pt",
-                              fontWeight: "bold",
-                              borderBottom: "1px solid #000",
-                              paddingBottom: "5px",
-                              marginBottom: "15px",
-                            }}
-                          >
+
+                        {/* Personal Information */}
+                        <section className="document-section">
+                          <h5 className="document-heading">
                             Personal Information
                           </h5>
-                          <div className="row" style={{ marginBottom: "10px" }}>
-                            <div className="col-md-6">
-                              <p style={{ margin: 0 }}>
+
+                          <div className="document-grid personal-info-grid">
+                            <div>
+                              <p className="document-field">
                                 <strong>Name:</strong> {fullname ?? "N/A"}
                               </p>
-                              <p style={{ margin: 0 }}>
+
+                              <p className="document-field">
                                 <strong>Email:</strong> {data?.email || "N/A"}
                               </p>
-                              <p style={{ margin: 0 }}>
+
+                              <p className="document-field">
                                 <strong>Phone:</strong>{" "}
                                 {data?.profile?.phone || "N/A"}
                               </p>
                             </div>
-                            <div className="col-md-6">
-                              <p style={{ margin: 0 }}>
+
+                            <div>
+                              <p className="document-field">
                                 <strong>Employee Hire Date:</strong>{" "}
                                 {formatDate(data?.employee_hire_date)}
                               </p>
-                              <p style={{ margin: 0 }}>
-                                <strong>Present Address:</strong>{" "}
-                                {`${data?.present_address?.present_address || ""} ${data?.present_address?.present_city || ""} ${data?.present_address?.present_state || ""} ${data?.present_address?.present_zip || ""}`}
-                              </p>
-                              <p style={{ margin: 0 }}>
-                                <strong>Permanent Address:</strong>{" "}
-                                {`${data?.permanent_address?.permanent_address || ""} ${data?.permanent_address?.permanent_city || ""} ${data?.permanent_address?.permanent_state || ""} ${data?.permanent_address?.permanent_zip || ""}`}
-                              </p>
+
+                              <div className="document-field">
+                                <strong>Present Address:</strong>
+                                <span>
+                                  {[
+                                    data?.present_address?.present_address,
+                                    data?.present_address?.present_city,
+                                    data?.present_address?.present_state,
+                                    data?.present_address?.present_zip,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(", ") || "N/A"}
+                                </span>
+                              </div>
+
+                              <div className="document-field">
+                                <strong>Permanent Address:</strong>
+                                <span>
+                                  {[
+                                    data?.permanent_address?.permanent_address,
+                                    data?.permanent_address?.permanent_city,
+                                    data?.permanent_address?.permanent_state,
+                                    data?.permanent_address?.permanent_zip,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(", ") || "N/A"}
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </section>
 
                         {/* Employment Details */}
-                        <section style={{ marginBottom: "30px" }}>
-                          <h5
-                            style={{
-                              fontSize: "12pt",
-                              fontWeight: "bold",
-                              borderBottom: "1px solid #000",
-                              paddingBottom: "5px",
-                              marginBottom: "15px",
-                            }}
-                          >
+
+                        {/* Employment Details */}
+                        <section className="document-section">
+                          <h5 className="document-heading">
                             Employment Details
                           </h5>
-                          <div className="row g-3">
-                            <div className="col-md-4">
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                          <div className="document-grid employment-grid">
+                            {/* First Column */}
+                            <div>
+                              <p className="document-field">
                                 <strong>Are you 18 and older:</strong>{" "}
                                 {data?.furnish_work || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Employment Desired:</strong>{" "}
                                 {data?.employment_desired || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Date You Can Start:</strong>{" "}
                                 {formatDate(data?.date_start)}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Position:</strong>{" "}
                                 {data?.position || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Salary:</strong> {data?.salary || "N/A"}
                               </p>
-                            </div>
-                            <div className="col-md-4">
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Are You Employed Now:</strong>{" "}
                                 {data?.employed_now || "N/A"}
                               </p>
+
                               {data?.employed_now && (
-                                <p style={{ margin: "0 0 8px 0" }}>
+                                <p className="document-field">
                                   <strong>
                                     If So May We Inquire Your Present Employer?:
                                   </strong>{" "}
                                   {data?.inqure_present_employer || "N/A"}
                                 </p>
                               )}
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>
                                   Ever Applied For This Company Before?:
                                 </strong>{" "}
                                 {data?.applied_before || "N/A"}
                               </p>
+
                               {data?.applied_before === "Yes" && (
                                 <>
-                                  <p style={{ margin: "0 0 8px 0" }}>
+                                  <p className="document-field">
                                     <strong>Where?:</strong>{" "}
                                     {data?.where || "N/A"}
                                   </p>
-                                  <p style={{ margin: "0 0 8px 0" }}>
+
+                                  <p className="document-field">
                                     <strong>When?:</strong>{" "}
                                     {data?.when || "N/A"}
                                   </p>
                                 </>
                               )}
                             </div>
-                            <div className="col-md-4">
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                            {/* Second Column */}
+                            <div>
+                              <p className="document-field">
                                 <strong>
                                   Are You On Layoff And Subject To Recall?:
                                 </strong>{" "}
                                 {data?.on_layoff_subject_to_recall || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Will You Travel If Required?:</strong>{" "}
                                 {data?.travel_if_required || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>
                                   Will You Relocate If The Job Requires It?:
                                 </strong>{" "}
                                 {data?.relocate_if_required || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>
                                   Will You Work Overtime if Required:
                                 </strong>{" "}
                                 {data?.overtime_if_required || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>
                                   Are you able to meet the attendance
                                   requirements of this position?:
@@ -286,19 +313,22 @@ export default function SignedMainForms() {
                                 {data?.attendance_requirements_position ||
                                   "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>Have you ever been Bonded?:</strong>{" "}
                                 {data?.bonded || "N/A"}
                               </p>
-                              <p style={{ margin: "0 0 8px 0" }}>
+
+                              <p className="document-field">
                                 <strong>
                                   Have you ever been convicted of a felony in
                                   the past 7years?:
                                 </strong>{" "}
                                 {data?.convicted || "N/A"}
                               </p>
+
                               {data?.convicted === "Yes" && (
-                                <p style={{ margin: "0 0 8px 0" }}>
+                                <p className="document-field">
                                   <strong>
                                     Such conviction may be relevant if job
                                     related, but does not bar you from
@@ -307,15 +337,17 @@ export default function SignedMainForms() {
                                   {data?.explain_convicted || "N/A"}
                                 </p>
                               )}
-                              <div className="row mt-2">
-                                <div className="col-md-6">
-                                  <p style={{ margin: 0 }}>
+
+                              <div className="document-grid license-grid">
+                                <div>
+                                  <p className="document-field">
                                     <strong>Driver's License Number:</strong>{" "}
                                     {data?.drivers_license || "N/A"}
                                   </p>
                                 </div>
-                                <div className="col-md-6">
-                                  <p style={{ margin: 0 }}>
+
+                                <div>
+                                  <p className="document-field">
                                     <strong>State:</strong>{" "}
                                     {data?.drivers_license_state || "N/A"}
                                   </p>
