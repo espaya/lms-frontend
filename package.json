@@ -16,7 +16,7 @@
     "axios": "^1.14.0",
     "chart.js": "^4.5.1",
     "d3-geo": "^3.1.1",
-    "docx": "^9.6.1",
+    "docx": "^9.22.0",
     "dom-to-image-more": "^3.7.2",
     "event-source-polyfill": "^1.0.31",
     "exceljs": "^3.4.0",
@@ -57,5 +57,8 @@
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.2",
     "vite": "^8.0.3"
+  },
+  "allowScripts": {
+    "core-js@3.47.0": true
   }
 }
