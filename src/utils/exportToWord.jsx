@@ -40,34 +40,32 @@ const prepareImage = async (source) => {
   if (!source) return null;
 
   try {
-    let dataUrl = source;
-
-    if (!source.startsWith("data:")) {
-      const absoluteUrl = new URL(source, window.location.href).href;
-
-      const response = await fetch(absoluteUrl, {
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        throw new Error(`Image request failed: ${response.status}`);
-      }
-
-      const blob = await response.blob();
-      dataUrl = await blobToDataUrl(blob);
+    if (source.startsWith("data:")) {
+      return source;
     }
 
-    // Word needs a PNG fallback for SVG images.
-    if (
-      dataUrl.startsWith("data:image/svg+xml") ||
-      dataUrl.startsWith("data:image/svg")
-    ) {
-      dataUrl = await svgToPng(dataUrl);
+    const absoluteUrl = new URL(source, window.location.href).href;
+
+    const response = await fetch(absoluteUrl, {
+      method: "GET",
+      mode: "cors",
+      credentials: "omit",
+      cache: "force-cache",
+    });
+
+    if (!response.ok) {
+      throw new Error(`Image request failed: ${response.status}`);
     }
 
-    return dataUrl;
+    const blob = await response.blob();
+
+    if (!blob.type.startsWith("image/")) {
+      throw new Error(`Expected image, received ${blob.type}`);
+    }
+
+    return await blobToDataUrl(blob);
   } catch (error) {
-    console.warn("Unable to embed Word document image:", source, error);
+    console.error("Image embedding failed:", source, error);
     return null;
   }
 };
