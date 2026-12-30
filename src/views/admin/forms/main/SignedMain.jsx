@@ -54,6 +54,7 @@ export default function SignedMainForms() {
   const fullname = allForms?.application_form?.profile?.full_name;
   const title = "Application For Employment";
   const data = allForms?.application_form;
+  const email = allForms?.email;
 
   const signature = data?.signature?.signature;
 
@@ -174,7 +175,7 @@ export default function SignedMainForms() {
                           <div className="row">
                             <div className="col-md-6">
                               <p style={{ margin: "0 0 10px 0" }}>
-                                <strong>Email:</strong> {data?.email || "N/A"}
+                                <strong>Email:</strong> {email || "N/A"}
                               </p>
                             </div>
 
