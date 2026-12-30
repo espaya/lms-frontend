@@ -93,10 +93,7 @@ export default function SignedMainForms() {
                 <div className="col-md-9">
                   <div className="card">
                     {/* MS Word Style Container */}
-                    <div
-                      id="printArea"
-                      className="card-body p-0 bg-secondary-light"
-                    >
+                    <div id="printArea">
                       <div className="word-doc">
                         {/* Header */}
                         <div
@@ -175,20 +172,22 @@ export default function SignedMainForms() {
 
                           {/* Email, Phone and Employee Hire Date */}
                           <div className="row">
-                            <div className="col-md-4">
+                            <div className="col-md-6">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Email:</strong> {data?.email || "N/A"}
                               </p>
                             </div>
 
-                            <div className="col-md-4">
+                            <div className="col-md-6">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Phone:</strong>{" "}
                                 {data?.profile?.phone || "N/A"}
                               </p>
                             </div>
+                          </div>
 
-                            <div className="col-md-4">
+                          <div className="row">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Employee Hire Date:</strong>{" "}
                                 {formatDate(data?.employee_hire_date)}
@@ -239,21 +238,22 @@ export default function SignedMainForms() {
 
                           {/* First Row */}
                           <div className="row">
-                            <div className="col-md-4">
+                            <div className="col-md-6">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Are you 18 and older:</strong>{" "}
                                 {data?.furnish_work || "N/A"}
                               </p>
                             </div>
 
-                            <div className="col-md-4">
+                            <div className="col-md-6">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Employment Desired:</strong>{" "}
                                 {data?.employment_desired || "N/A"}
                               </p>
                             </div>
-
-                            <div className="col-md-4">
+                          </div>
+                          <div className="row">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>Date You Can Start:</strong>{" "}
                                 {formatDate(data?.date_start)}
@@ -300,7 +300,7 @@ export default function SignedMainForms() {
 
                           {/* Fourth Row */}
                           <div className="row">
-                            <div className="col-md-4">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>
                                   Ever Applied For This Company Before?:
@@ -308,20 +308,22 @@ export default function SignedMainForms() {
                                 {data?.applied_before || "N/A"}
                               </p>
                             </div>
+                          </div>
 
+                          <div className="row">
                             {data?.applied_before === "Yes" && (
                               <>
-                                <div className="col-md-4">
+                                <div className="col-md-6">
                                   <p style={{ margin: "0 0 10px 0" }}>
                                     <strong>Where?:</strong>{" "}
                                     {data?.where || "N/A"}
                                   </p>
                                 </div>
 
-                                <div className="col-md-4">
+                                <div className="col-md-6">
                                   <p style={{ margin: "0 0 10px 0" }}>
                                     <strong>When?:</strong>{" "}
-                                    {data?.when || "N/A"}
+                                    {formatDate(data?.when) || "N/A"}
                                   </p>
                                 </div>
                               </>
@@ -391,7 +393,7 @@ export default function SignedMainForms() {
 
                           {/* Eighth Row */}
                           <div className="row">
-                            <div className="col-md-6">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 10px 0" }}>
                                 <strong>
                                   Have you ever been convicted of a felony in
@@ -400,9 +402,11 @@ export default function SignedMainForms() {
                                 {data?.convicted || "N/A"}
                               </p>
                             </div>
+                          </div>
 
+                          <div className="row">
                             {data?.convicted === "Yes" && (
-                              <div className="col-md-6">
+                              <div className="col-md-12">
                                 <p style={{ margin: "0 0 10px 0" }}>
                                   <strong>
                                     Such conviction may be relevant if job
@@ -436,7 +440,7 @@ export default function SignedMainForms() {
                         <section
                           style={{
                             marginBottom: "30px",
-                            pageBreakBefore: "always",
+                            // pageBreakBefore: "always",
                             breakBefore: "page",
                           }}
                         >
@@ -779,7 +783,7 @@ export default function SignedMainForms() {
                         <br />
                         {/* Emergency Address */}
                         <section style={{ marginBottom: "30px" }}>
-                          <h5
+                          <p
                             style={{
                               fontSize: "12pt",
                               fontWeight: "bold",
@@ -789,24 +793,23 @@ export default function SignedMainForms() {
                             }}
                           >
                             In case of emergency notify:
-                          </h5>
+                          </p>
                           <p>
                             {`${data?.emergency_address?.emergency_address || ""}, ${data?.emergency_address?.emergency_city || ""}, ${data?.emergency_address?.emergency_state || ""} ${data?.emergency_address?.emergency_zip || ""}`}
-                          </p>
-
+                          </p>{" "}
+                          <br />
                           <h5
                             style={{
                               fontSize: "12pt",
                               fontWeight: "bold",
                               borderBottom: "1px solid #000",
                               paddingBottom: "5px",
-                              marginBottom: "15px",
+                              // marginBottom: "15px",
                             }}
                           >
                             INITIAL Conditions of Employment - please read
                             carefully
                           </h5>
-
                           <p>
                             Reporting to work with impaired abilities; or the
                             possession, consumption or distribution of drugs or
@@ -880,8 +883,6 @@ export default function SignedMainForms() {
                         <div
                           style={{
                             marginTop: "30px",
-                            pageBreakBefore: "always",
-                            breakBefore: "page",
                             pageBreakInside: "avoid",
                             breakInside: "avoid",
                           }}

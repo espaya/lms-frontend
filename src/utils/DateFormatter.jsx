@@ -4,7 +4,7 @@ export const formatDate = (dateString) => {
   const date = new Date(dateString);
 
   return date.toLocaleDateString("en-US", {
-    month: "short", // February
+    month: "long", // February
     day: "numeric", // 12
     year: "numeric", // 2025
   });
