@@ -159,7 +159,7 @@ export default function SignedMainForms() {
                             Personal Information
                           </h5>
                           <div className="row" style={{ marginBottom: "10px" }}>
-                            <div className="col-md-12">
+                            <div className="col-md-6">
                               <p style={{ margin: 0 }}>
                                 <strong>Name:</strong> {fullname ?? "N/A"}
                               </p>
@@ -171,7 +171,7 @@ export default function SignedMainForms() {
                                 {data?.profile?.phone || "N/A"}
                               </p>
                             </div>
-                            <div className="col-md-12">
+                            <div className="col-md-6">
                               <p style={{ margin: 0 }}>
                                 <strong>Employee Hire Date:</strong>{" "}
                                 {formatDate(data?.employee_hire_date)}
@@ -201,8 +201,8 @@ export default function SignedMainForms() {
                           >
                             Employment Details
                           </h5>
-                          <div className="row">
-                            <div className="col-md-12">
+                          <div className="row g-3">
+                            <div className="col-md-4">
                               <p style={{ margin: "0 0 8px 0" }}>
                                 <strong>Are you 18 and older:</strong>{" "}
                                 {data?.furnish_work || "N/A"}
@@ -223,7 +223,7 @@ export default function SignedMainForms() {
                                 <strong>Salary:</strong> {data?.salary || "N/A"}
                               </p>
                             </div>
-                            <div className="col-md-12">
+                            <div className="col-md-4">
                               <p style={{ margin: "0 0 8px 0" }}>
                                 <strong>Are You Employed Now:</strong>{" "}
                                 {data?.employed_now || "N/A"}
@@ -255,7 +255,7 @@ export default function SignedMainForms() {
                                 </>
                               )}
                             </div>
-                            <div className="col-md-12 mt-2">
+                            <div className="col-md-4">
                               <p style={{ margin: "0 0 8px 0" }}>
                                 <strong>
                                   Are You On Layoff And Subject To Recall?:
@@ -326,7 +326,13 @@ export default function SignedMainForms() {
                         </section>
 
                         {/* Education */}
-                        <section style={{ marginBottom: "30px" }}>
+                        <section
+                          style={{
+                            marginBottom: "30px",
+                            pageBreakBefore: "always",
+                            breakBefore: "page",
+                          }}
+                        >
                           <h5
                             style={{
                               fontSize: "12pt",
@@ -687,8 +693,11 @@ export default function SignedMainForms() {
                         {/* Signature Block */}
                         <div
                           style={{
-                            marginTop: "60px",
+                            marginTop: "30px",
+                            pageBreakBefore: "always",
+                            breakBefore: "page",
                             pageBreakInside: "avoid",
+                            breakInside: "avoid",
                           }}
                         >
                           <h5
@@ -864,8 +873,17 @@ export default function SignedMainForms() {
           font-family: "Times New Roman", Times, serif !important;
         }
         .word-doc p {
-          text-align: justify;
+          text-align: left;
           margin-bottom: 12px;
+          overflow-wrap: break-word;
+        }
+        .word-doc .row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: flex-start;
+        }
+        .word-doc .row > [class*="col-"] {
+          min-width: 0;
         }
 
         /* MS Word Table Styling */
@@ -873,18 +891,30 @@ export default function SignedMainForms() {
           width: 100%;
           border-collapse: collapse;
           margin-bottom: 20px;
-          font-size: 11pt; /* Tables are usually slightly smaller */
+          font-size: 10pt;
+          table-layout: fixed;
+          page-break-inside: avoid;
+          break-inside: avoid;
         }
         .word-table th,
         .word-table td {
           border: 1px solid #000;
-          padding: 8px;
+          padding: 6px;
           text-align: left;
           vertical-align: top;
+          overflow-wrap: anywhere;
         }
         .word-table th {
           background-color: #f2f2f2;
           font-weight: bold;
+          text-align: center;
+          vertical-align: middle;
+        }
+        .word-doc section {
+          min-width: 0;
+        }
+        .word-doc p {
+          overflow-wrap: break-word;
         }
 
         @media print {
