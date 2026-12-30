@@ -11,7 +11,7 @@ import timeAgo from "../../../utils/TimeAgo";
 import Cookies from "js-cookie"; // 🚨 Added missing import
 
 export default function SingleUserForms() {
-  window.location.reload();
+
 
   const { username } = useParams();
   const navigate = useNavigate();
