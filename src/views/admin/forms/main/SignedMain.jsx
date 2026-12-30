@@ -159,7 +159,7 @@ export default function SignedMainForms() {
                             Personal Information
                           </h5>
                           <div className="row" style={{ marginBottom: "10px" }}>
-                            <div className="col-md-6">
+                            <div className="col-md-12">
                               <p style={{ margin: 0 }}>
                                 <strong>Name:</strong> {fullname ?? "N/A"}
                               </p>
@@ -171,7 +171,7 @@ export default function SignedMainForms() {
                                 {data?.profile?.phone || "N/A"}
                               </p>
                             </div>
-                            <div className="col-md-6">
+                            <div className="col-md-12">
                               <p style={{ margin: 0 }}>
                                 <strong>Employee Hire Date:</strong>{" "}
                                 {formatDate(data?.employee_hire_date)}
@@ -202,7 +202,7 @@ export default function SignedMainForms() {
                             Employment Details
                           </h5>
                           <div className="row">
-                            <div className="col-md-6">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 8px 0" }}>
                                 <strong>Are you 18 and older:</strong>{" "}
                                 {data?.furnish_work || "N/A"}
@@ -223,7 +223,7 @@ export default function SignedMainForms() {
                                 <strong>Salary:</strong> {data?.salary || "N/A"}
                               </p>
                             </div>
-                            <div className="col-md-6">
+                            <div className="col-md-12">
                               <p style={{ margin: "0 0 8px 0" }}>
                                 <strong>Are You Employed Now:</strong>{" "}
                                 {data?.employed_now || "N/A"}
