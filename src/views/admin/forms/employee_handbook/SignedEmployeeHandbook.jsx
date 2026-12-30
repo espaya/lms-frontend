@@ -63,7 +63,7 @@ export default function SignedEmployeeHandbook() {
                 <div className="col-md-9">
                   <div className="card">
                     {/* MS Word Style Container */}
-                    <div id="printArea" className="card-body p-0 bg-secondary-light">
+                    <div id="printArea">
                       <div className="word-doc">
                         {/* Document Header */}
                         <div style={{ textAlign: "center", marginBottom: "40px" }}>

@@ -72,7 +72,6 @@ export default function SignedAttendanceForms() {
                     {/* MS Word Style Container */}
                     <div
                       id="printArea"
-                      className="card-body p-0 bg-secondary-light"
                     >
                       <div className="word-doc">
                         {/* Header */}

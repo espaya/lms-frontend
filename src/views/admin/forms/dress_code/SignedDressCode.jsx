@@ -22,7 +22,7 @@ export default function SignedDressCodeForms() {
       setErrors,
       setAllForms,
       apiBase,
-      username
+      username,
     );
   }, [username, apiBase]);
 
@@ -65,27 +65,42 @@ export default function SignedDressCodeForms() {
               ) : (
                 <div className="col-md-9">
                   <div className="card">
-                    
                     {/* MS Word Style Container */}
-                    <div id="printArea" className="card-body p-0 bg-secondary-light">
+                    <div
+                      id="printArea"
+                    >
                       <div className="word-doc">
-                        
                         {/* Header */}
-                        <div style={{ textAlign: "center", marginBottom: "40px" }}>
+                        <div
+                          style={{ textAlign: "center", marginBottom: "40px" }}
+                        >
                           <img
                             src="/assets/images/main_logo.png"
                             width={150}
                             alt="Company Logo"
                             style={{ marginBottom: "20px" }}
                           />
-                          <h5 style={{ fontSize: "14pt", margin: "0 0 10px 0", fontWeight: "bold" }}>
+                          <h5
+                            style={{
+                              fontSize: "14pt",
+                              margin: "0 0 10px 0",
+                              fontWeight: "bold",
+                            }}
+                          >
                             1st Access Home Care Incorporated
                           </h5>
                           <p style={{ margin: "5px 0", fontSize: "12pt" }}>
-                            6600 Fieldtan Trail, Moseley, VA, 23120<br />
+                            6600 Fieldtan Trail, Moseley, VA, 23120
+                            <br />
                             Agency Phone: (+1) 804-818-3216
                           </p>
-                          <h4 style={{ fontSize: "14pt", margin: "20px 0", fontWeight: "bold" }}>
+                          <h4
+                            style={{
+                              fontSize: "14pt",
+                              margin: "20px 0",
+                              fontWeight: "bold",
+                            }}
+                          >
                             Employee Dress Code
                           </h4>
                         </div>
@@ -93,30 +108,38 @@ export default function SignedDressCodeForms() {
                         {/* Body */}
                         <div className="col-12" style={{ padding: 0 }}>
                           <p style={{ marginBottom: "20px" }}>
-                            Employee Name: <strong><u>{fullname ?? "N/A"}</u></strong>
+                            Employee Name:{" "}
+                            <strong>
+                              <u>{fullname ?? "N/A"}</u>
+                            </strong>
                           </p>
 
                           <p>
                             <strong>
                               1st Access Home Care Incorporated strives to
-                              present a professional and safe health care
-                              image to patients’ families, the community, and
-                              other health care professionals. 1st Access Home
-                              Care Incorporated staff members adhere to the
-                              following standards in their dress appearance.
+                              present a professional and safe health care image
+                              to patients’ families, the community, and other
+                              health care professionals. 1st Access Home Care
+                              Incorporated staff members adhere to the following
+                              standards in their dress appearance.
                             </strong>
                           </p>
 
-                          <ol style={{ paddingLeft: "40px", marginBottom: "24px" }}>
+                          <ol
+                            style={{
+                              paddingLeft: "40px",
+                              marginBottom: "24px",
+                            }}
+                          >
                             <li>
-                              All staff will wear an approved 1st Access
-                              Home Care incorporated name badge when providing
+                              All staff will wear an approved 1st Access Home
+                              Care incorporated name badge when providing
                               patient care.
                             </li>
                             <li>
                               Clothing shall be clean, neat, and well
-                              maintained. Allowed Clothing: Scrubs must be
-                              worn at all times.
+                              maintained. Allowed Clothing: Scrubs must be worn
+                              at all times.
                             </li>
                             <li>
                               Shoes should be conservative and comfortable.
@@ -125,23 +148,23 @@ export default function SignedDressCodeForms() {
                               providing client care.
                             </li>
                             <li>
-                              Employees are expected to keep their hair
-                              dry, neat, and clean. Long hair must be styled
-                              so it does not come in contact with the patient.
+                              Employees are expected to keep their hair dry,
+                              neat, and clean. Long hair must be styled so it
+                              does not come in contact with the patient.
                               Mustaches and beards must be clean and trimmed.
                             </li>
                             <li>
-                              Perfume should be conservative. Strong odors
-                              can be offensive to patients.
+                              Perfume should be conservative. Strong odors can
+                              be offensive to patients.
                             </li>
                             <li>
-                              Jewelry represents a safety hazard, so it
-                              must be worn in discretion, i.e. wedding rings,
-                              rings without large mountings, small earrings or
-                              studs. Visible piercing, except for earrings,
-                              should be removed when providing patient care.
-                              Both professionalism and safety should be
-                              considered when wearing jewelry.
+                              Jewelry represents a safety hazard, so it must be
+                              worn in discretion, i.e. wedding rings, rings
+                              without large mountings, small earrings or studs.
+                              Visible piercing, except for earrings, should be
+                              removed when providing patient care. Both
+                              professionalism and safety should be considered
+                              when wearing jewelry.
                             </li>
                             <li>
                               Fingernails are to be kept clean, trimmed and
@@ -151,25 +174,68 @@ export default function SignedDressCodeForms() {
                         </div>
 
                         {/* Signature Block */}
-                        <div style={{ marginTop: "60px", pageBreakInside: "avoid" }}>
-                          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <div
+                          style={{
+                            marginTop: "60px",
+                            pageBreakInside: "avoid",
+                          }}
+                        >
+                          <table
+                            style={{
+                              width: "100%",
+                              borderCollapse: "collapse",
+                            }}
+                          >
                             <tbody>
                               <tr>
-                                <td style={{ width: "50%", paddingBottom: "40px", verticalAlign: "bottom" }}>
+                                <td
+                                  style={{
+                                    width: "50%",
+                                    paddingBottom: "40px",
+                                    verticalAlign: "bottom",
+                                  }}
+                                >
                                   <p style={{ margin: 0 }}>Employee Name:</p>
-                                  <div style={{ borderBottom: "1px solid #000", paddingBottom: "5px", marginTop: "5px" }}>
+                                  <div
+                                    style={{
+                                      borderBottom: "1px solid #000",
+                                      paddingBottom: "5px",
+                                      marginTop: "5px",
+                                    }}
+                                  >
                                     <strong>{fullname ?? "N/A"}</strong>
                                   </div>
                                 </td>
-                                <td style={{ width: "50%", paddingBottom: "40px", paddingLeft: "20px", verticalAlign: "bottom" }}>
-                                  <p style={{ margin: 0 }}>Employee Signature:</p>
-                                  <div style={{ borderBottom: "1px solid #000", paddingBottom: "5px", marginTop: "5px", height: "40px", display: "flex", alignItems: "flex-end" }}>
+                                <td
+                                  style={{
+                                    width: "50%",
+                                    paddingBottom: "40px",
+                                    paddingLeft: "20px",
+                                    verticalAlign: "bottom",
+                                  }}
+                                >
+                                  <p style={{ margin: 0 }}>
+                                    Employee Signature:
+                                  </p>
+                                  <div
+                                    style={{
+                                      borderBottom: "1px solid #000",
+                                      paddingBottom: "5px",
+                                      marginTop: "5px",
+                                      height: "40px",
+                                      display: "flex",
+                                      alignItems: "flex-end",
+                                    }}
+                                  >
                                     {data?.signature ? (
                                       <img
                                         className="signature"
                                         src={`${apiBase}/storage/signature/${data.signature}`}
                                         alt="Signature"
-                                        style={{ maxHeight: "50px", maxWidth: "100%" }}
+                                        style={{
+                                          maxHeight: "50px",
+                                          maxWidth: "100%",
+                                        }}
                                       />
                                     ) : (
                                       <em>No signature provided</em>
@@ -180,13 +246,37 @@ export default function SignedDressCodeForms() {
                               <tr>
                                 <td style={{ paddingTop: "20px" }}>
                                   <p style={{ margin: 0 }}>Date:</p>
-                                  <div style={{ borderBottom: "1px solid #000", paddingBottom: "5px", marginTop: "5px", display: "inline-block", minWidth: "150px" }}>
-                                    <strong>{formatDate(data?.created_at)}</strong>
+                                  <div
+                                    style={{
+                                      borderBottom: "1px solid #000",
+                                      paddingBottom: "5px",
+                                      marginTop: "5px",
+                                      display: "inline-block",
+                                      minWidth: "150px",
+                                    }}
+                                  >
+                                    <strong>
+                                      {formatDate(data?.created_at)}
+                                    </strong>
                                   </div>
                                 </td>
-                                <td style={{ paddingTop: "20px", paddingLeft: "20px" }}>
-                                  <p style={{ margin: 0 }}>Administrator/Designee Signature:</p>
-                                  <div style={{ borderBottom: "1px solid #000", paddingBottom: "5px", marginTop: "5px", height: "40px" }}>
+                                <td
+                                  style={{
+                                    paddingTop: "20px",
+                                    paddingLeft: "20px",
+                                  }}
+                                >
+                                  <p style={{ margin: 0 }}>
+                                    Administrator/Designee Signature:
+                                  </p>
+                                  <div
+                                    style={{
+                                      borderBottom: "1px solid #000",
+                                      paddingBottom: "5px",
+                                      marginTop: "5px",
+                                      height: "40px",
+                                    }}
+                                  >
                                     &nbsp;
                                   </div>
                                 </td>
@@ -194,10 +284,9 @@ export default function SignedDressCodeForms() {
                             </tbody>
                           </table>
                         </div>
-                        
                       </div>
                     </div>
-                    
+
                     {/* Action Buttons (Outside the Word Document style) */}
                     <div className="card-footer bg-white border-top-0 pt-0 pb-3 px-3">
                       <button
@@ -213,7 +302,6 @@ export default function SignedDressCodeForms() {
                         Back
                       </Link>
                     </div>
-
                   </div>
                 </div>
               )}
@@ -228,7 +316,7 @@ export default function SignedDressCodeForms() {
           background-color: #f4f4f4; /* Grayish backdrop to highlight the "paper" */
         }
         .word-doc {
-          font-family: 'Times New Roman', Times, serif;
+          font-family: "Times New Roman", Times, serif;
           font-size: 12pt;
           line-height: 1.5;
           color: #000;
@@ -236,21 +324,31 @@ export default function SignedDressCodeForms() {
           max-width: 850px; /* Simulates A4/Letter width */
           margin: 0 auto;
           padding: 1in; /* Standard Word margins */
-          box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
           min-height: 1100px; /* Gives it a paper-like appearance */
         }
-        .word-doc h1, .word-doc h2, .word-doc h3, .word-doc h4, .word-doc h5, .word-doc h6 {
+        .word-doc h1,
+        .word-doc h2,
+        .word-doc h3,
+        .word-doc h4,
+        .word-doc h5,
+        .word-doc h6 {
           color: #000;
-          font-family: 'Times New Roman', Times, serif;
+          font-family: "Times New Roman", Times, serif;
         }
-          .word-doc p, .word-doc li, .word-doc td, .word-doc strong, .word-doc u {
-          font-family: 'Times New Roman', Times, serif !important;
+        .word-doc p,
+        .word-doc li,
+        .word-doc td,
+        .word-doc strong,
+        .word-doc u {
+          font-family: "Times New Roman", Times, serif !important;
         }
         .word-doc p {
           text-align: justify;
           margin-bottom: 12px;
         }
-        .word-doc ul, .word-doc ol {
+        .word-doc ul,
+        .word-doc ol {
           margin-bottom: 16px;
           padding-left: 40px;
         }
@@ -258,12 +356,13 @@ export default function SignedDressCodeForms() {
           margin-bottom: 8px;
           text-align: justify;
         }
-        
+
         @media print {
           body * {
             visibility: hidden;
           }
-          .word-doc, .word-doc * {
+          .word-doc,
+          .word-doc * {
             visibility: visible;
           }
           .word-doc {
