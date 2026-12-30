@@ -11,6 +11,10 @@ import timeAgo from "../../../utils/TimeAgo";
 import Cookies from "js-cookie"; // 🚨 Added missing import
 
 export default function SingleUserForms() {
+  setTimeout(() => {
+    window.location.reload();
+  }, 2000);
+
   const { username } = useParams();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -30,15 +34,17 @@ export default function SingleUserForms() {
     );
   }, [username, apiBase]);
 
-    // 🚨 Fetch ALL template pages with Auth Headers
+  // 🚨 Fetch ALL template pages with Auth Headers
   useEffect(() => {
     const fetchAllTemplates = async () => {
       try {
         const authToken = localStorage.getItem("auth_token");
         const csrfToken = Cookies.get("XSRF-TOKEN");
-        
+
         // Ensure we have a CSRF cookie
-        await fetch(`${apiBase}/sanctum/csrf-cookie`, { credentials: "include" });
+        await fetch(`${apiBase}/sanctum/csrf-cookie`, {
+          credentials: "include",
+        });
 
         let allTemplates = [];
         let currentPage = 1;
@@ -56,9 +62,9 @@ export default function SingleUserForms() {
                 Accept: "application/json",
                 "Content-Type": "application/json",
               },
-            }
+            },
           );
-          
+
           if (!res.ok) {
             throw new Error(`Failed to fetch templates: ${res.statusText}`);
           }
@@ -310,8 +316,6 @@ export default function SingleUserForms() {
     });
   };
 
-  
-
   const isFormSigned = (formDef) => {
     const formData = allForms?.[formDef.key];
     return formData && (formData[formDef.dateField] || formData.signed_at);
@@ -435,7 +439,6 @@ export default function SingleUserForms() {
                                           >
                                             <i className="ri-eye-line"></i>
                                           </button>
-                                          
                                         </div>
                                       ) : (
                                         <span className="text-muted">
