@@ -13,77 +13,107 @@ const blobToDataUrl = (blob) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
+    reader.onerror = () =>
+      reject(reader.error || new Error("Unable to read image."));
     reader.readAsDataURL(blob);
   });
 
-const svgToPng = async (svgDataUrl) => {
+// Convert WEBP and other browser-supported image formats to PNG.
+const convertImageToPng = async (source) => {
   const image = new Image();
-  image.src = svgDataUrl;
+  image.decoding = "async";
+  image.src = source;
 
   await new Promise((resolve, reject) => {
+    if (image.complete && image.naturalWidth > 0) {
+      resolve();
+      return;
+    }
+
     image.onload = resolve;
-    image.onerror = reject;
+    image.onerror = () =>
+      reject(new Error("Browser could not decode the image."));
   });
 
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+
+  if (!width || !height) {
+    throw new Error("Image has invalid dimensions.");
+  }
+
   const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth || 600;
-  canvas.height = image.naturalHeight || 200;
+  canvas.width = width;
+  canvas.height = height;
 
   const context = canvas.getContext("2d");
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-  return canvas.toDataURL("image/png");
+  if (!context) {
+    throw new Error("Unable to create image canvas.");
+  }
+
+  context.drawImage(image, 0, 0, width, height);
+
+  const dataUrl = canvas.toDataURL("image/png");
+
+  if (!dataUrl.startsWith("data:image/png;base64,")) {
+    throw new Error("Image could not be encoded as PNG.");
+  }
+
+  return { dataUrl, width, height };
 };
 
 const prepareImage = async (source) => {
   if (!source) return null;
 
   try {
-    if (source.startsWith("data:")) {
-      return source;
+    let dataUrl = source;
+
+    if (!source.startsWith("data:")) {
+      const absoluteUrl = new URL(source, window.location.href).href;
+
+      const response = await fetch(absoluteUrl, {
+        method: "GET",
+        mode: "cors",
+        credentials: "omit",
+        cache: "force-cache",
+      });
+
+      if (!response.ok) {
+        throw new Error(`Image request failed: ${response.status}`);
+      }
+
+      const blob = await response.blob();
+
+      if (!blob.type.startsWith("image/")) {
+        throw new Error(`Response is not an image: ${blob.type || "unknown"}`);
+      }
+
+      dataUrl = await blobToDataUrl(blob);
     }
 
-    const absoluteUrl = new URL(source, window.location.href).href;
-
-    const response = await fetch(absoluteUrl, {
-      method: "GET",
-      mode: "cors",
-      credentials: "omit",
-      cache: "force-cache",
-    });
-
-    if (!response.ok) {
-      throw new Error(`Image request failed: ${response.status}`);
-    }
-
-    const blob = await response.blob();
-
-    if (!blob.type.startsWith("image/")) {
-      throw new Error(`Expected image, received ${blob.type}`);
-    }
-
-    return await blobToDataUrl(blob);
+    return await convertImageToPng(dataUrl);
   } catch (error) {
-    console.error("Image embedding failed:", source, error);
+    console.error("DOCX image preparation failed:", source, error);
+
     return null;
   }
 };
 
-const exportToWord = async ({ fullname, title }) => {
+const exportToWord = async ({ fullname, title } = {}) => {
   const printArea = document.getElementById("printArea");
 
   if (!printArea) {
-    alert("Print area not found");
+    alert("Print area not found.");
     return;
   }
 
   try {
     const cloned = printArea.cloneNode(true);
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // REMOVE WEB INTERFACE ELEMENTS
-    // -------------------------------------------------
+    // ---------------------------------------------
 
     cloned
       .querySelectorAll(
@@ -91,9 +121,9 @@ const exportToWord = async ({ fullname, title }) => {
       )
       .forEach((element) => element.remove());
 
-    // -------------------------------------------------
-    // EMBED LOGO AND SIGNATURES DIRECTLY INTO HTML
-    // -------------------------------------------------
+    // ---------------------------------------------
+    // EMBED LOGO AND SIGNATURES AS PNG
+    // ---------------------------------------------
 
     const imageElements = [...cloned.querySelectorAll("img")];
     const originalImages = [...printArea.querySelectorAll("img")];
@@ -104,7 +134,6 @@ const exportToWord = async ({ fullname, title }) => {
       imageElements.map(async (img, index) => {
         const originalImg = originalImages[index];
 
-        // Support normal images and common lazy-loading attributes.
         const source =
           originalImg?.currentSrc ||
           originalImg?.getAttribute("src") ||
@@ -112,53 +141,93 @@ const exportToWord = async ({ fullname, title }) => {
           originalImg?.getAttribute("data-original") ||
           originalImg?.getAttribute("data-lazy-src") ||
           img.getAttribute("src") ||
-          img.getAttribute("data-src");
+          img.getAttribute("data-src") ||
+          img.getAttribute("data-original") ||
+          img.getAttribute("data-lazy-src");
 
         if (!source) {
           imageFailures.push({
             image: index,
-            reason: "No image source found",
             alt: img.alt,
+            reason: "No image source found.",
           });
+
           img.remove();
           return;
         }
 
         try {
-          const dataUrl = await prepareImage(source);
+          const prepared = await prepareImage(source);
 
-          if (!dataUrl) {
-            throw new Error("Image could not be converted.");
+          if (!prepared?.dataUrl) {
+            throw new Error("Image could not be converted to PNG.");
           }
 
-          // CRITICAL: Set the actual embedded image on the HTML element.
-          // htmlToContent can now read it directly as a data URL.
-          img.setAttribute("src", dataUrl);
+          // Replace the original URL with the embedded PNG.
+          img.setAttribute("src", prepared.dataUrl);
 
-          // Remove lazy-loading attributes so they cannot override src.
-          img.removeAttribute("data-src");
-          img.removeAttribute("data-original");
-          img.removeAttribute("data-lazy-src");
-          img.removeAttribute("srcset");
-          img.removeAttribute("sizes");
-          img.removeAttribute("loading");
+          [
+            "srcset",
+            "sizes",
+            "data-src",
+            "data-original",
+            "data-lazy-src",
+            "loading",
+          ].forEach((attribute) => {
+            img.removeAttribute(attribute);
+          });
 
           img.style.display = "inline";
           img.style.maxWidth = "100%";
           img.style.height = "auto";
 
+          // Preserve signature proportions and constrain width.
           if (img.classList.contains("signature")) {
-            img.setAttribute("width", "120");
-            img.style.width = "120px";
-            img.style.height = "auto";
+            const signatureWidth = 120;
+
+            const signatureHeight = Math.max(
+              1,
+              Math.round((prepared.height / prepared.width) * signatureWidth),
+            );
+
+            img.setAttribute("width", String(signatureWidth));
+            img.setAttribute("height", String(signatureHeight));
+
+            img.style.width = `${signatureWidth}px`;
+            img.style.height = `${signatureHeight}px`;
             img.style.objectFit = "contain";
+          } else {
+            const maxWidth = 500;
+
+            const scale = Math.min(1, maxWidth / prepared.width);
+
+            const displayWidth = Math.max(
+              1,
+              Math.round(prepared.width * scale),
+            );
+
+            const displayHeight = Math.max(
+              1,
+              Math.round(prepared.height * scale),
+            );
+
+            if (!img.getAttribute("width")) {
+              img.setAttribute("width", String(displayWidth));
+            }
+
+            if (!img.getAttribute("height")) {
+              img.setAttribute("height", String(displayHeight));
+            }
           }
 
-          console.info("DOCX image embedded:", {
+          console.info("DOCX image embedded as PNG:", {
             index,
             alt: img.alt,
+            width: prepared.width,
+            height: prepared.height,
             signature: img.classList.contains("signature"),
-            logo: /logo/i.test(img.alt || source),
+            logo: /logo/i.test(`${img.alt || ""} ${source}`),
+            format: "image/png",
           });
         } catch (error) {
           imageFailures.push({
@@ -169,6 +238,7 @@ const exportToWord = async ({ fullname, title }) => {
           });
 
           console.error("DOCX image embedding failed:", {
+            index,
             source,
             error,
           });
@@ -179,13 +249,16 @@ const exportToWord = async ({ fullname, title }) => {
     );
 
     if (imageFailures.length) {
-      console.error("Images missing from DOCX:", imageFailures);
+      console.error(
+        "Some images could not be included in DOCX:",
+        imageFailures,
+      );
     }
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // CONVERT BOOTSTRAP ROWS ONLY
-    // Preserve existing HTML tables completely.
-    // -------------------------------------------------
+    // Preserve existing HTML tables.
+    // ---------------------------------------------
 
     [...cloned.querySelectorAll(".row")].reverse().forEach((row) => {
       const columns = [...row.children].filter((child) =>
@@ -237,9 +310,9 @@ const exportToWord = async ({ fullname, title }) => {
       row.replaceWith(table);
     });
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // NORMALIZE TYPOGRAPHY
-    // -------------------------------------------------
+    // ---------------------------------------------
 
     cloned.querySelectorAll("*").forEach((element) => {
       element.style.fontFamily = FONT;
@@ -256,10 +329,10 @@ const exportToWord = async ({ fullname, title }) => {
       element.style.marginBottom = "7pt";
     });
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // TABLE STYLING
-    // Do not apply borders to Bootstrap layout tables.
-    // -------------------------------------------------
+    // Do not border Bootstrap layout tables.
+    // ---------------------------------------------
 
     cloned
       .querySelectorAll("table:not(.word-layout-table)")
@@ -288,9 +361,9 @@ const exportToWord = async ({ fullname, title }) => {
       cell.style.backgroundColor = "#eeeeee";
     });
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // WORD CSS
-    // -------------------------------------------------
+    // ---------------------------------------------
 
     const stylesheet = `
       body, p, div, span, td, th, li {
@@ -366,28 +439,29 @@ const exportToWord = async ({ fullname, title }) => {
       }
     `;
 
-    // -------------------------------------------------
-    // NATIVE WORD CONTENT
-    // -------------------------------------------------
+    // ---------------------------------------------
+    // CONVERT HTML TO NATIVE WORD CONTENT
+    // ---------------------------------------------
 
     const warnings = [];
 
     const children = htmlToContent(cloned.innerHTML, {
       stylesheet,
       maxImageWidth: 500,
+
       onWarning: (warning) => {
         warnings.push(warning);
         console.warn("DOCX conversion warning:", warning);
       },
     });
 
-    if (!children.length) {
+    if (!children?.length) {
       throw new Error("The document contains no exportable content.");
     }
 
-    // -------------------------------------------------
-    // DOCUMENT
-    // -------------------------------------------------
+    // ---------------------------------------------
+    // CREATE NATIVE DOCX DOCUMENT
+    // ---------------------------------------------
 
     const doc = new Document({
       creator: "1st Access Home Care Incorporated",
@@ -402,6 +476,7 @@ const exportToWord = async ({ fullname, title }) => {
               size: 21,
               color: "000000",
             },
+
             paragraph: {
               spacing: {
                 after: 120,
@@ -420,6 +495,7 @@ const exportToWord = async ({ fullname, title }) => {
                 width: 11906,
                 height: 16838,
               },
+
               margin: {
                 top: 1080,
                 right: 1080,
@@ -428,14 +504,15 @@ const exportToWord = async ({ fullname, title }) => {
               },
             },
           },
+
           children: [...children],
         },
       ],
     });
 
-    // -------------------------------------------------
+    // ---------------------------------------------
     // DOWNLOAD REAL DOCX
-    // -------------------------------------------------
+    // ---------------------------------------------
 
     const blob = await Packer.toBlob(doc);
 
@@ -443,6 +520,7 @@ const exportToWord = async ({ fullname, title }) => {
     const link = document.createElement("a");
 
     link.href = url;
+
     link.download = `${escapeFileName(
       `${fullname || "Employee"} - ${title || "Application Form"}`,
     )}.docx`;
@@ -451,14 +529,24 @@ const exportToWord = async ({ fullname, title }) => {
     link.click();
     link.remove();
 
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1500);
 
     if (warnings.length) {
-      console.warn("Some HTML elements were not fully converted:", warnings);
+      console.warn(
+        "Some HTML elements were not fully converted to DOCX:",
+        warnings,
+      );
     }
   } catch (error) {
     console.error("DOCX export failed:", error);
-    alert("Word export failed. Check the browser console for details.");
+
+    alert(
+      `Word export failed: ${
+        error?.message || "Unknown error"
+      }. Check the browser console for details.`,
+    );
   }
 };
 
