@@ -110,7 +110,7 @@ export default function SignedVerificationForms() {
                         </div>
 
                         {/* Body */}
-                        <div className="col-12" style={{ padding: 0 }}>
+                        <div className="col-md-12" style={{ padding: 0 }}>
                           <p style={{ marginBottom: "30px" }}>
                             Employee Name:{" "}
                             <strong>
@@ -145,7 +145,9 @@ export default function SignedVerificationForms() {
                                 <strong>{data?.licenseNumber || "N/A"}</strong>
                               </div>
                             </div>
+                          </div>
 
+                          <div className="row">
                             <div className="col-md-6 mb-3">
                               <p style={{ margin: 0 }}>
                                 Expiration Date Of License:
@@ -176,7 +178,9 @@ export default function SignedVerificationForms() {
                                 </strong>
                               </div>
                             </div>
+                          </div>
 
+                          <div className="row">
                             <div className="col-md-6 mb-3">
                               <p style={{ margin: 0 }}>License Verified By:</p>
                               <div
