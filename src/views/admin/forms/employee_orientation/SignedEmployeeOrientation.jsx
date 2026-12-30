@@ -129,6 +129,9 @@ export default function SignedEmployeeOrientationForms() {
                               </strong>
                             </p>
                           </div>
+                        </div>
+
+                        <div className="row" style={{ marginBottom: "30px" }}>
                           <div className="col-md-6 mb-2">
                             <p style={{ margin: 0 }}>
                               Date of Hire:{" "}
