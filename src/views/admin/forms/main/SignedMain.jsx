@@ -138,13 +138,11 @@ export default function SignedMainForms() {
                             Application For Employment
                           </h4>
                         </div>
-
                         {errors.general && (
                           <div className="alert alert-danger">
                             {errors.general}
                           </div>
                         )}
-
                         {/* Personal Information */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -161,6 +159,10 @@ export default function SignedMainForms() {
 
                           <p style={{ margin: "0 0 10px 0" }}>
                             <strong>Name:</strong> {fullname ?? "N/A"}
+                          </p>
+
+                          <p style={{ margin: "0 0 10px 0" }}>
+                            <strong>Social Security #:</strong> {data?.SSN  || "N/A"}
                           </p>
 
                           <p style={{ margin: "0 0 10px 0" }}>
@@ -201,7 +203,6 @@ export default function SignedMainForms() {
                               .join(", ") || "N/A"}
                           </p>
                         </section>
-
                         {/* Employment Details */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -338,7 +339,6 @@ export default function SignedMainForms() {
                             {data?.drivers_license_state || "N/A"}
                           </p>
                         </section>
-
                         {/* Education */}
                         <section
                           style={{
@@ -449,7 +449,6 @@ export default function SignedMainForms() {
                           </table>
                         </section>
                         <br />
-
                         <section style={{ marginBottom: "30px" }}>
                           <p>
                             <strong>
@@ -460,7 +459,6 @@ export default function SignedMainForms() {
                             {data?.special_skills_qualifications || "N/A"}
                           </p>
                         </section>
-
                         {/* Past Employment Info */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -571,8 +569,8 @@ export default function SignedMainForms() {
                               )}
                             </tbody>
                           </table>
-                        </section> <br />
-
+                        </section>{" "}
+                        <br />
                         {/* References */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -643,8 +641,8 @@ export default function SignedMainForms() {
                               </tr>
                             </tbody>
                           </table>
-                        </section> <br />
-
+                        </section>{" "}
+                        <br />
                         {/* Languages */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -684,8 +682,8 @@ export default function SignedMainForms() {
                               )}
                             </tbody>
                           </table>
-                        </section> <br />
-
+                        </section>{" "}
+                        <br />
                         {/* Emergency Address */}
                         <section style={{ marginBottom: "30px" }}>
                           <h5
@@ -703,7 +701,6 @@ export default function SignedMainForms() {
                             {`${data?.emergency_address?.emergency_address || ""}, ${data?.emergency_address?.emergency_city || ""}, ${data?.emergency_address?.emergency_state || ""} ${data?.emergency_address?.emergency_zip || ""}`}
                           </p>
                         </section>
-
                         {/* Signature Block */}
                         <div
                           style={{
