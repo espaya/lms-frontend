@@ -1,4 +1,3 @@
-
 import { Document, Packer } from "docx";
 import { htmlToContent } from "docx/html";
 
@@ -47,7 +46,7 @@ const prepareImage = async (source) => {
       const absoluteUrl = new URL(source, window.location.href).href;
 
       const response = await fetch(absoluteUrl, {
-        credentials: "same-origin",
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -88,62 +87,102 @@ const exportToWord = async ({ fullname, title }) => {
     // REMOVE WEB INTERFACE ELEMENTS
     // -------------------------------------------------
 
-    cloned.querySelectorAll(
-      "script, style, button, .btn, .alert, .card-footer, .no-print"
-    ).forEach((element) => element.remove());
+    cloned
+      .querySelectorAll(
+        "script, style, button, .btn, .alert, .card-footer, .no-print",
+      )
+      .forEach((element) => element.remove());
 
     // -------------------------------------------------
-    // EMBED ALL IMAGES
+    // EMBED LOGO AND SIGNATURES DIRECTLY INTO HTML
     // -------------------------------------------------
-
-    const imageMap = {};
 
     const imageElements = [...cloned.querySelectorAll("img")];
+    const originalImages = [...printArea.querySelectorAll("img")];
+
+    const imageFailures = [];
 
     await Promise.all(
-      imageElements.map(async (img) => {
-        const originalSrc = img.getAttribute("src");
+      imageElements.map(async (img, index) => {
+        const originalImg = originalImages[index];
 
-        if (!originalSrc) {
+        // Support normal images and common lazy-loading attributes.
+        const source =
+          originalImg?.currentSrc ||
+          originalImg?.getAttribute("src") ||
+          originalImg?.getAttribute("data-src") ||
+          originalImg?.getAttribute("data-original") ||
+          originalImg?.getAttribute("data-lazy-src") ||
+          img.getAttribute("src") ||
+          img.getAttribute("data-src");
+
+        if (!source) {
+          imageFailures.push({
+            image: index,
+            reason: "No image source found",
+            alt: img.alt,
+          });
           img.remove();
           return;
         }
 
-        if (originalSrc.startsWith("data:")) {
-          const prepared = await prepareImage(originalSrc);
+        try {
+          const dataUrl = await prepareImage(source);
 
-          if (!prepared) {
-            img.remove();
-            return;
+          if (!dataUrl) {
+            throw new Error("Image could not be converted.");
           }
 
-          img.setAttribute("src", prepared);
-          return;
-        }
+          // CRITICAL: Set the actual embedded image on the HTML element.
+          // htmlToContent can now read it directly as a data URL.
+          img.setAttribute("src", dataUrl);
 
-        const absoluteSrc = new URL(
-          originalSrc,
-          window.location.href
-        ).href;
+          // Remove lazy-loading attributes so they cannot override src.
+          img.removeAttribute("data-src");
+          img.removeAttribute("data-original");
+          img.removeAttribute("data-lazy-src");
+          img.removeAttribute("srcset");
+          img.removeAttribute("sizes");
+          img.removeAttribute("loading");
 
-        const prepared = await prepareImage(absoluteSrc);
-
-        if (!prepared) {
-          img.remove();
-          return;
-        }
-
-        // The HTML converter looks up images by their source URL.
-        imageMap[originalSrc] = prepared;
-        imageMap[absoluteSrc] = prepared;
-
-        if (img.classList.contains("signature")) {
-          img.setAttribute("width", "120");
-          img.style.width = "120px";
+          img.style.display = "inline";
+          img.style.maxWidth = "100%";
           img.style.height = "auto";
+
+          if (img.classList.contains("signature")) {
+            img.setAttribute("width", "120");
+            img.style.width = "120px";
+            img.style.height = "auto";
+            img.style.objectFit = "contain";
+          }
+
+          console.info("DOCX image embedded:", {
+            index,
+            alt: img.alt,
+            signature: img.classList.contains("signature"),
+            logo: /logo/i.test(img.alt || source),
+          });
+        } catch (error) {
+          imageFailures.push({
+            image: index,
+            source,
+            alt: img.alt,
+            error: error.message,
+          });
+
+          console.error("DOCX image embedding failed:", {
+            source,
+            error,
+          });
+
+          img.remove();
         }
-      })
+      }),
     );
+
+    if (imageFailures.length) {
+      console.error("Images missing from DOCX:", imageFailures);
+    }
 
     // -------------------------------------------------
     // CONVERT BOOTSTRAP ROWS ONLY
@@ -153,8 +192,8 @@ const exportToWord = async ({ fullname, title }) => {
     [...cloned.querySelectorAll(".row")].reverse().forEach((row) => {
       const columns = [...row.children].filter((child) =>
         [...child.classList].some((name) =>
-          /^col-(xs|sm|md|lg|xl|xxl)-/.test(name)
-        )
+          /^col-(xs|sm|md|lg|xl|xxl)-/.test(name),
+        ),
       );
 
       if (!columns.length) return;
@@ -173,7 +212,7 @@ const exportToWord = async ({ fullname, title }) => {
         const td = document.createElement("td");
 
         const widthClass = [...column.classList].find((name) =>
-          /col-(xs|sm|md|lg|xl|xxl)-\d+/.test(name)
+          /col-(xs|sm|md|lg|xl|xxl)-\d+/.test(name),
         );
 
         const match = widthClass?.match(/-(\d+)$/);
@@ -224,24 +263,26 @@ const exportToWord = async ({ fullname, title }) => {
     // Do not apply borders to Bootstrap layout tables.
     // -------------------------------------------------
 
-    cloned.querySelectorAll("table:not(.word-layout-table)").forEach(
-      (table) => {
+    cloned
+      .querySelectorAll("table:not(.word-layout-table)")
+      .forEach((table) => {
         table.style.width = "100%";
         table.style.borderCollapse = "collapse";
         table.style.tableLayout = "fixed";
         table.style.margin = "8pt 0 12pt";
-      }
-    );
+      });
 
-    cloned.querySelectorAll(
-      "table:not(.word-layout-table) th, table:not(.word-layout-table) td"
-    ).forEach((cell) => {
-      cell.style.border = "1px solid #000000";
-      cell.style.padding = "5pt 6pt";
-      cell.style.fontFamily = FONT;
-      cell.style.fontSize = "10pt";
-      cell.style.verticalAlign = "middle";
-    });
+    cloned
+      .querySelectorAll(
+        "table:not(.word-layout-table) th, table:not(.word-layout-table) td",
+      )
+      .forEach((cell) => {
+        cell.style.border = "1px solid #000000";
+        cell.style.padding = "5pt 6pt";
+        cell.style.fontFamily = FONT;
+        cell.style.fontSize = "10pt";
+        cell.style.verticalAlign = "middle";
+      });
 
     cloned.querySelectorAll("th").forEach((cell) => {
       cell.style.fontWeight = "bold";
@@ -335,8 +376,6 @@ const exportToWord = async ({ fullname, title }) => {
 
     const children = htmlToContent(cloned.innerHTML, {
       stylesheet,
-      images: imageMap,
-      baseUrl: window.location.origin + "/",
       maxImageWidth: 500,
       onWarning: (warning) => {
         warnings.push(warning);
@@ -407,7 +446,7 @@ const exportToWord = async ({ fullname, title }) => {
 
     link.href = url;
     link.download = `${escapeFileName(
-      `${fullname || "Employee"} - ${title || "Application Form"}`
+      `${fullname || "Employee"} - ${title || "Application Form"}`,
     )}.docx`;
 
     document.body.appendChild(link);
@@ -419,7 +458,6 @@ const exportToWord = async ({ fullname, title }) => {
     if (warnings.length) {
       console.warn("Some HTML elements were not fully converted:", warnings);
     }
-
   } catch (error) {
     console.error("DOCX export failed:", error);
     alert("Word export failed. Check the browser console for details.");
