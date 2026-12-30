@@ -18,7 +18,7 @@ const blobToDataUrl = (blob) =>
     reader.readAsDataURL(blob);
   });
 
-// Convert WEBP and other browser-supported image formats to PNG.
+// Convert the original image into an embedded PNG.
 const convertImageToPng = async (source) => {
   const image = new Image();
   image.decoding = "async";
@@ -111,9 +111,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
   try {
     const cloned = printArea.cloneNode(true);
 
-    // ---------------------------------------------
+    // =============================================
     // REMOVE WEB INTERFACE ELEMENTS
-    // ---------------------------------------------
+    // =============================================
 
     cloned
       .querySelectorAll(
@@ -121,9 +121,10 @@ const exportToWord = async ({ fullname, title } = {}) => {
       )
       .forEach((element) => element.remove());
 
-    // ---------------------------------------------
-    // EMBED LOGO AND SIGNATURES AS PNG
-    // ---------------------------------------------
+    // =============================================
+    // IMAGE HANDLING
+    // USE ORIGINAL PNG SOURCES
+    // =============================================
 
     const imageElements = [...cloned.querySelectorAll("img")];
     const originalImages = [...printArea.querySelectorAll("img")];
@@ -134,16 +135,19 @@ const exportToWord = async ({ fullname, title } = {}) => {
       imageElements.map(async (img, index) => {
         const originalImg = originalImages[index];
 
+        // Do not use currentSrc. It may select a WEBP
+        // alternative supplied through srcset.
         const source =
-          originalImg?.currentSrc ||
           originalImg?.getAttribute("src") ||
+          img.getAttribute("src") ||
           originalImg?.getAttribute("data-src") ||
           originalImg?.getAttribute("data-original") ||
           originalImg?.getAttribute("data-lazy-src") ||
-          img.getAttribute("src") ||
           img.getAttribute("data-src") ||
           img.getAttribute("data-original") ||
-          img.getAttribute("data-lazy-src");
+          img.getAttribute("data-lazy-src") ||
+          originalImg?.src ||
+          img.src;
 
         if (!source) {
           imageFailures.push({
@@ -163,9 +167,10 @@ const exportToWord = async ({ fullname, title } = {}) => {
             throw new Error("Image could not be converted to PNG.");
           }
 
-          // Replace the original URL with the embedded PNG.
+          // Embed PNG directly into the cloned HTML.
           img.setAttribute("src", prepared.dataUrl);
 
+          // Remove lazy-loading and alternative source attributes.
           [
             "srcset",
             "sizes",
@@ -181,7 +186,7 @@ const exportToWord = async ({ fullname, title } = {}) => {
           img.style.maxWidth = "100%";
           img.style.height = "auto";
 
-          // Preserve signature proportions and constrain width.
+          // Preserve signature aspect ratio.
           if (img.classList.contains("signature")) {
             const signatureWidth = 120;
 
@@ -191,6 +196,7 @@ const exportToWord = async ({ fullname, title } = {}) => {
             );
 
             img.setAttribute("width", String(signatureWidth));
+
             img.setAttribute("height", String(signatureHeight));
 
             img.style.width = `${signatureWidth}px`;
@@ -255,10 +261,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       );
     }
 
-    // ---------------------------------------------
-    // CONVERT BOOTSTRAP ROWS ONLY
-    // Preserve existing HTML tables.
-    // ---------------------------------------------
+    // =============================================
+    // BOOTSTRAP ROWS TO BORDERLESS WORD TABLES
+    // =============================================
 
     [...cloned.querySelectorAll(".row")].reverse().forEach((row) => {
       const columns = [...row.children].filter((child) =>
@@ -310,9 +315,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       row.replaceWith(table);
     });
 
-    // ---------------------------------------------
+    // =============================================
     // NORMALIZE TYPOGRAPHY
-    // ---------------------------------------------
+    // =============================================
 
     cloned.querySelectorAll("*").forEach((element) => {
       element.style.fontFamily = FONT;
@@ -329,10 +334,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       element.style.marginBottom = "7pt";
     });
 
-    // ---------------------------------------------
+    // =============================================
     // TABLE STYLING
-    // Do not border Bootstrap layout tables.
-    // ---------------------------------------------
+    // =============================================
 
     cloned
       .querySelectorAll("table:not(.word-layout-table)")
@@ -361,9 +365,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       cell.style.backgroundColor = "#eeeeee";
     });
 
-    // ---------------------------------------------
+    // =============================================
     // WORD CSS
-    // ---------------------------------------------
+    // =============================================
 
     const stylesheet = `
       body, p, div, span, td, th, li {
@@ -439,9 +443,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       }
     `;
 
-    // ---------------------------------------------
-    // CONVERT HTML TO NATIVE WORD CONTENT
-    // ---------------------------------------------
+    // =============================================
+    // HTML TO NATIVE WORD CONTENT
+    // =============================================
 
     const warnings = [];
 
@@ -459,9 +463,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       throw new Error("The document contains no exportable content.");
     }
 
-    // ---------------------------------------------
+    // =============================================
     // CREATE NATIVE DOCX DOCUMENT
-    // ---------------------------------------------
+    // =============================================
 
     const doc = new Document({
       creator: "1st Access Home Care Incorporated",
@@ -510,9 +514,9 @@ const exportToWord = async ({ fullname, title } = {}) => {
       ],
     });
 
-    // ---------------------------------------------
+    // =============================================
     // DOWNLOAD REAL DOCX
-    // ---------------------------------------------
+    // =============================================
 
     const blob = await Packer.toBlob(doc);
 
