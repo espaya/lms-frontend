@@ -571,7 +571,7 @@ export default function SignedMainForms() {
                               )}
                             </tbody>
                           </table>
-                        </section>
+                        </section> <br />
 
                         {/* References */}
                         <section style={{ marginBottom: "30px" }}>
@@ -643,7 +643,7 @@ export default function SignedMainForms() {
                               </tr>
                             </tbody>
                           </table>
-                        </section>
+                        </section> <br />
 
                         {/* Languages */}
                         <section style={{ marginBottom: "30px" }}>
@@ -684,7 +684,7 @@ export default function SignedMainForms() {
                               )}
                             </tbody>
                           </table>
-                        </section>
+                        </section> <br />
 
                         {/* Emergency Address */}
                         <section style={{ marginBottom: "30px" }}>
