@@ -68,9 +68,7 @@ export default function SignedConfidentialityForm() {
                 <div className="col-md-9">
                   <div className="card">
                     {/* MS Word Style Container */}
-                    <div
-                      id="printArea"
-                    >
+                    <div id="printArea">
                       <div className="word-doc">
                         {/* Header */}
                         <div
@@ -91,7 +89,13 @@ export default function SignedConfidentialityForm() {
                           >
                             1st Access Home Care Incorporated
                           </h5>
-                          <p style={{ margin: "5px 0", fontSize: "12pt" }}>
+                          <p
+                            style={{
+                              margin: "5px 0",
+                              fontSize: "12pt",
+                              textAlign: "center",
+                            }}
+                          >
                             6600 Fieldtan Trail, Moseley, VA, 23120
                             <br />
                             Agency Phone: (+1) 804-818-3216

@@ -64,7 +64,7 @@ export default function SignedAttendanceForms() {
 
             <div className="row">
               <Nav username={username} />
-              {loading ? (
+              {loading ? ( 
                 <Spinner />
               ) : (
                 <div className="col-md-9">
@@ -93,8 +93,8 @@ export default function SignedAttendanceForms() {
                           >
                             1st Access Home Care Incorporated
                           </h5>
-                          <p style={{ margin: "5px 0", fontSize: "12pt" }}>
-                            6600 Fieldtan Trail, Moseley, VA, 23120 | Agency
+                          <p style={{ margin: "5px 0", fontSize: "12pt",  textAlign: "center", }}>
+                            6600 Fieldtan Trail, Moseley, VA, 23120 <br /> Agency
                             Phone: (+1) 804-818-3216
                           </p>
                           <h5
@@ -105,6 +105,7 @@ export default function SignedAttendanceForms() {
                               lineHeight: "1.4",
                             }}
                           >
+
                             Employee Notification of Policy:
                             <br />
                             Attendance, Tardiness, Absenteeism and Leave
