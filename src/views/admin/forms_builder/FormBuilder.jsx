@@ -30,12 +30,44 @@ import FormPreviewModal from "../../../components/form_builder_components/compon
 import AdvancedFieldSettings from "../../../components/form_builder_components/components/AdvancedFieldSettings";
 import { validateFormSchema } from "../../../components/form_builder_components/utils/ruleEngine";
 import {
+  getEditableFormVersion,
+  getPublishedFormVersion,
+  getVersionLabel,
+} from "../../../components/form_builder_components/utils/formVersioning";
+import {
+  cleanupRulesForDeletedField,
+  cleanupRulesForDeletedPage,
+  detachFieldsFromDeletedSection,
+} from "../../../components/form_builder_components/utils/ruleReferenceCleanup";
+import {
   readAdminStore,
   writeAdminStore,
 } from "../../../components/form_builder_components/utils/adminStore";
 import MyHeader from "../../../components/MyHeader";
 import Sidebar from "../../../components/Sidebar";
 import { useParams } from "react-router-dom";
+
+function persistedValueMatches(actual, expected) {
+  if (expected === undefined) return true;
+  if ((expected === null || expected === "") &&
+      (actual === null || actual === "" || actual === undefined)) return true;
+  if (expected === null || typeof expected !== "object") {
+    return actual === expected;
+  }
+  if (Array.isArray(expected)) {
+    return Array.isArray(actual) &&
+      actual.length === expected.length &&
+      expected.every((item, index) => persistedValueMatches(actual[index], item));
+  }
+  if (!actual || typeof actual !== "object" || Array.isArray(actual)) return false;
+  return Object.keys(expected).every((key) =>
+    persistedValueMatches(actual[key], expected[key]),
+  );
+}
+
+function getPersistedEditableSchema(record) {
+  return getEditableFormVersion(record)?.schema || null;
+}
 
 /**
  * FirstAccess LMS — Form Builder workspace.
@@ -182,21 +214,23 @@ export default function FormBuilder() {
         const record = await getForm(activeFormId);
         if (cancelled) return;
 
-        const versions = Array.isArray(record.versions) ? record.versions : [];
-        const draftVersion = [...versions]
-          .reverse()
-          .find((version) => version.status === "draft");
-        const publishedVersion =
-          record.current_published_version ||
-          [...versions]
-            .reverse()
-            .find((version) => version.status === "published");
-        const schemaToLoad = draftVersion?.schema || publishedVersion?.schema;
+        // The builder edits the newest draft when one exists. Otherwise it
+        // starts from the current published version without mutating history.
+        const editableVersion = getEditableFormVersion(record);
+        const schemaToLoad = editableVersion?.schema;
 
         if (schemaToLoad) {
           const loaded = fromApiSchema(schemaToLoad);
-          setForm((current) => ({ ...current, ...loaded }));
-          setActivePageId(loaded.pages[0]?.id);
+          // The form resource is authoritative for its current display metadata;
+          // the selected version remains authoritative for pages and fields.
+          const hydrated = {
+            ...loaded,
+            title: record.title || loaded.title,
+            description: record.description ?? loaded.description ?? "",
+            category: record.category || loaded.category || "General",
+          };
+          setForm((current) => ({ ...current, ...hydrated }));
+          setActivePageId(hydrated.pages[0]?.id);
         } else {
           setForm((current) => ({
             ...current,
@@ -312,20 +346,30 @@ export default function FormBuilder() {
     try {
       const formId = await ensureServerForm();
 
-      // Keep form metadata in sync with the editable schema.
+      // Persist the schema first, then synchronize the form resource metadata.
+      // This applies equally to draft and published forms: editing a published
+      // form is saved as a new editable draft, preserving published history.
+      await saveFormDraft(formId, apiSchema);
       await updateFormRequest(formId, {
         title: form.title.trim(),
         description: form.description || "",
         category: form.category || "General",
       });
 
-      await saveFormDraft(formId, apiSchema);
+      // Do not report success until Laravel returns the saved schema.
+      const refreshedRecord = await getForm(formId);
+      const persistedSchema = getPersistedEditableSchema(refreshedRecord);
+      if (!persistedSchema || !persistedValueMatches(persistedSchema, apiSchema)) {
+        throw new Error(
+          "Laravel accepted the save request, but the refreshed form record does not contain the latest schema. The changes have not been verified as persisted. Please check the save-draft API response and backend version handling.",
+        );
+      }
 
       await Swal.fire({
         icon: "success",
-        title: "Draft saved",
-        text: "Your form has been saved to the FirstAccess database.",
-        timer: 1800,
+        title: "Changes saved",
+        text: "Your form details and fields have been saved and verified in the FirstAccess database. Published versions remain unchanged; your edits are stored as the latest draft.",
+        timer: 2200,
         showConfirmButton: false,
       });
     } catch (error) {
@@ -395,12 +439,30 @@ export default function FormBuilder() {
         category: form.category || "General",
       });
 
-      const version = await publishForm(formId, apiSchema);
+      const publishResult = await publishForm(formId, apiSchema);
+
+      // Refresh the authoritative record after publishing. The API response
+      // alone may be a message wrapper rather than the persisted version.
+      let publishedVersion = null;
+      try {
+        const refreshedRecord = await getForm(formId);
+        publishedVersion = getPublishedFormVersion(refreshedRecord);
+      } catch (refreshError) {
+        console.warn("Form published, but version history could not be refreshed:", refreshError);
+      }
+
+      const versionLabel =
+        getVersionLabel(publishedVersion) ||
+        getVersionLabel(publishResult?.version || publishResult) ||
+        publishResult?.version_number ||
+        "";
 
       await Swal.fire({
         icon: "success",
         title: "Form published",
-        text: `Version ${version.version_number || ""} has been published successfully.`,
+        text: versionLabel
+          ? `${versionLabel} has been published successfully.`
+          : "The publish request was accepted. Refresh the form to verify its version history.",
       });
     } catch (error) {
       console.error("Form publishing failed:", error);
@@ -433,15 +495,13 @@ export default function FormBuilder() {
     if (!db.forms.some((item) => item.id === record.id)) {
       db.forms = [record, ...db.forms];
     }
-    const publishedVersion = [...(record.versions || [])]
-      .reverse()
-      .find((v) => v.status === "published");
     const submission = {
       id: `submission_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       formId: record.id,
       formTitle: record.title,
-      versionId: publishedVersion?.id || null,
-      version: publishedVersion?.version || null,
+      versionId: null,
+      version: null,
+      previewOnly: true,
       answers,
       files: Object.entries(answers)
         .filter(
@@ -641,30 +701,62 @@ export default function FormBuilder() {
   }
 
   function removeField(id) {
-    setForm((current) => ({
-      ...current,
-      pages: current.pages.map((page) =>
-        page.id === activePageId
-          ? { ...page, fields: page.fields.filter((field) => field.id !== id) }
-          : page,
-      ),
-    }));
+    setForm((current) => {
+      const removedField = current.pages
+        .flatMap((page) => page.fields || [])
+        .find((field) => field.id === id);
+      if (!removedField) return current;
+
+      const remainingPages = current.pages.map((page) => {
+        let fields = (page.fields || []).filter((field) => field.id !== id);
+        if (removedField.type === "section") {
+          fields = detachFieldsFromDeletedSection(fields, removedField.id);
+        }
+        return { ...page, fields };
+      });
+
+      return {
+        ...current,
+        pages: remainingPages,
+        rules: cleanupRulesForDeletedField(current.rules, removedField),
+      };
+    });
     if (selectedFieldId === id) setSelectedFieldId(null);
   }
 
   function duplicateField(field) {
-    const copy = { ...clone(field), id: makeId(), key: `${field.key}_copy` };
-    setForm((current) => ({
-      ...current,
-      pages: current.pages.map((page) => {
-        if (page.id !== activePageId) return page;
-        const index = page.fields.findIndex((item) => item.id === field.id);
-        const fields = [...page.fields];
-        fields.splice(index + 1, 0, copy);
-        return { ...page, fields };
-      }),
-    }));
-    setSelectedFieldId(copy.id);
+    let duplicatedId = null;
+    setForm((current) => {
+      const allKeys = new Set(
+        current.pages
+          .flatMap((page) => page.fields || [])
+          .map((item) => item.key)
+          .filter(Boolean),
+      );
+      const baseKey = String(field.key || "field").replace(
+        /_copy(?:_\d+)?$/,
+        "",
+      );
+      let nextKey = `${baseKey}_copy`;
+      let suffix = 2;
+      while (allKeys.has(nextKey)) {
+        nextKey = `${baseKey}_copy_${suffix++}`;
+      }
+
+      const copy = { ...clone(field), id: makeId(), key: nextKey };
+      duplicatedId = copy.id;
+      return {
+        ...current,
+        pages: current.pages.map((page) => {
+          if (page.id !== activePageId) return page;
+          const index = page.fields.findIndex((item) => item.id === field.id);
+          const fields = [...page.fields];
+          fields.splice(index + 1, 0, copy);
+          return { ...page, fields };
+        }),
+      };
+    });
+    if (duplicatedId) setSelectedFieldId(duplicatedId);
   }
 
   function addPage() {
@@ -682,17 +774,17 @@ export default function FormBuilder() {
     if (deletedIndex < 0) return;
 
     const nextPages = form.pages.filter((page) => page.id !== pageId);
-    const fallbackPage =
-      nextPages[Math.max(0, deletedIndex - 1)] || nextPages[0];
+    const fallbackPage = nextPages[Math.max(0, deletedIndex - 1)] || nextPages[0];
 
-    setForm((current) => ({
-      ...current,
-      pages: current.pages.filter((page) => page.id !== pageId),
-      // Remove page-targeted rules so the schema cannot retain dangling targets.
-      rules: (current.rules || []).filter(
-        (rule) => !(rule.targetType === "page" && rule.targetId === pageId),
-      ),
-    }));
+    setForm((current) => {
+      const deletedPage = current.pages.find((page) => page.id === pageId);
+      const deletedFields = deletedPage?.fields || [];
+      return {
+        ...current,
+        pages: current.pages.filter((page) => page.id !== pageId),
+        rules: cleanupRulesForDeletedPage(current.rules, pageId, deletedFields),
+      };
+    });
 
     if (activePageId === pageId) {
       setActivePageId(fallbackPage.id);
@@ -1502,7 +1594,7 @@ export default function FormBuilder() {
                               </label>
                             </div>
                           )}
-                          {["select", "radio", "checkboxes"].includes(
+                          {["select", "radio", "checkboxes", "multiselect"].includes(
                             selectedField.type,
                           ) && (
                             <div className="fb-property">
@@ -1515,13 +1607,19 @@ export default function FormBuilder() {
                                     >
                                       <input
                                         className="form-control"
-                                        value={option}
+                                        value={
+                                          option && typeof option === "object"
+                                            ? option.label ?? option.value ?? ""
+                                            : option
+                                        }
                                         onChange={(e) =>
                                           updateField({
                                             options: selectedField.options.map(
                                               (item, i) =>
                                                 i === index
-                                                  ? e.target.value
+                                                  ? item && typeof item === "object"
+                                                    ? { ...item, label: e.target.value }
+                                                    : e.target.value
                                                   : item,
                                             ),
                                           })

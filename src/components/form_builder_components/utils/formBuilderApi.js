@@ -63,11 +63,6 @@ export function toApiSchema(form) {
         ? pageKeyById.get(rule.targetId)
         : fieldKeyById.get(rule.targetId);
 
-      // Backend does not currently support conditional page navigation.
-      if (rule.action === "navigate_page") {
-        return null;
-      }
-
       const actions = [];
 
       if (target && rule.action) {
@@ -120,25 +115,29 @@ export function toApiSchema(form) {
  * Convert the Laravel API schema back into the visual builder model.
  */
 export function fromApiSchema(schema = {}) {
-  const pages = (schema.pages || []).map((page, pageIndex) => ({
+  const orderedPages = [...(schema.pages || [])].sort(
+    (a, b) => Number(a.order ?? 0) - Number(b.order ?? 0),
+  );
+  const pages = orderedPages.map((page, pageIndex) => ({
     id: page.id || page.key || `page_${pageIndex + 1}`,
     key: page.key || `page_${pageIndex + 1}`,
     title: page.title || `Page ${pageIndex + 1}`,
     description: page.description || "",
 
-    fields: (page.fields || []).map((field, fieldIndex) => ({
-      ...field,
-
-      id: field.id || `field_${pageIndex}_${fieldIndex}_${field.key}`,
-
-      options: Array.isArray(field.options)
-        ? field.options.map((option) =>
-            typeof option === "object" && option !== null
-              ? option.value
-              : option,
-          )
-        : field.options,
-    })),
+    fields: [...(page.fields || [])]
+      .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0))
+      .map((field, fieldIndex) => ({
+        ...field,
+        id: field.id || `field_${pageIndex}_${fieldIndex}_${field.key || "field"}`,
+        // Keep option objects intact: labels and submitted values may differ.
+        options: Array.isArray(field.options)
+          ? field.options.map((option) =>
+              typeof option === "object" && option !== null
+                ? { ...option }
+                : { label: String(option), value: String(option) },
+            )
+          : field.options,
+      })),
   }));
 
   const fieldIdByKey = new Map(
@@ -151,7 +150,7 @@ export function fromApiSchema(schema = {}) {
     .map((rule, index) => {
       const action = rule.actions?.[0] || {};
 
-      const isPage = ["show_page", "hide_page"].includes(action.type);
+      const isPage = ["show_page", "hide_page", "navigate_page"].includes(action.type);
 
       return {
         id: `rule_${index}_${action.target || "target"}`,
@@ -161,6 +160,7 @@ export function fromApiSchema(schema = {}) {
         logic: rule.when?.match === "any" ? "OR" : "AND",
 
         conditions: (rule.when?.conditions || []).map((condition) => ({
+          ...condition,
           fieldKey: condition.field,
 
           operator:
@@ -198,6 +198,7 @@ export function fromApiSchema(schema = {}) {
     rules,
 
     settings: {
+      ...(schema.settings || {}),
       showProgress:
         schema.settings?.showProgress ?? schema.settings?.show_progress ?? true,
 
@@ -297,6 +298,7 @@ async function apiRequest(path, { method = "GET", body, params } = {}) {
       method,
       headers,
       credentials: "include",
+      cache: method.toUpperCase() === "GET" ? "no-store" : "default",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (error) {

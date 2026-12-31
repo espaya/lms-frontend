@@ -1,6 +1,8 @@
 import React from 'react';
 import Icon from './Icon';
 
+const optionLabel = (option) => option && typeof option === 'object' ? (option.label ?? option.value ?? '') : option;
+
 export default function FieldPreview({ field }) {
   const common = {
     className: "form-control fb-preview-input",
@@ -14,7 +16,7 @@ export default function FieldPreview({ field }) {
         <select className="form-control fb-preview-input" disabled>
           <option>{field.placeholder || "Select an option"}</option>
           {(field.options || []).map((o, i) => (
-            <option key={i}>{o}</option>
+            <option key={i}>{optionLabel(o)}</option>
           ))}
         </select>
       );
@@ -23,7 +25,7 @@ export default function FieldPreview({ field }) {
         <div className="fb-choice-list">
           {(field.options || []).map((o, i) => (
             <label key={i}>
-              <input type="radio" disabled /> {o}
+              <input type="radio" disabled /> {optionLabel(o)}
             </label>
           ))}
         </div>
@@ -33,7 +35,7 @@ export default function FieldPreview({ field }) {
         <div className="fb-choice-list">
           {(field.options || []).map((o, i) => (
             <label key={i}>
-              <input type="checkbox" disabled /> {o}
+              <input type="checkbox" disabled /> {optionLabel(o)}
             </label>
           ))}
         </div>
@@ -53,7 +55,7 @@ export default function FieldPreview({ field }) {
     case "datetime":
       return <input type="datetime-local" className="form-control fb-preview-input" disabled />;
     case "multiselect":
-      return <select multiple className="form-control fb-preview-input" disabled>{(field.options || []).map((o, i) => <option key={i}>{o}</option>)}</select>;
+      return <select multiple className="form-control fb-preview-input" disabled>{(field.options || []).map((o, i) => <option key={i}>{optionLabel(o)}</option>)}</select>;
     case "address":
       return <div className="fb-address-preview">{(field.addressFields || ["street","city","region","postal_code","country"]).map((part) => <input key={part} className="form-control fb-preview-input" placeholder={part.replace("_"," ")} disabled />)}</div>;
     case "repeatable":
@@ -64,7 +66,11 @@ export default function FieldPreview({ field }) {
     case "image":
     case "pdf":
     case "signature":
-      return <div className="fb-upload-placeholder"><Icon name={field.type === "signature" ? "quill-pen-line" : field.type === "image" ? "image-line" : "upload-cloud-2-line"} /><span>{field.type === "signature" ? "Signature capture area" : field.type === "image" ? "Upload an image" : field.type === "pdf" ? "Upload a PDF document" : "Click to upload or drag a file here"}</span></div>;
+      return <div className={`fb-upload-placeholder ${field.type === "signature" ? "fb-signature-placeholder" : ""}`}>
+        <Icon name={field.type === "signature" ? "quill-pen-line" : field.type === "image" ? "image-line" : "upload-cloud-2-line"} />
+        <span>{field.type === "signature" ? "Interactive signature pad appears in Preview" : field.type === "image" ? "Upload an image" : field.type === "pdf" ? "Upload a PDF document" : "Click to upload or drag a file here"}</span>
+        {field.type === "signature" && <small>Mouse, touch and stylus supported</small>}
+      </div>;
     case "heading":
       return <h4 className="fb-canvas-heading">{field.label}</h4>;
     case "paragraph":
