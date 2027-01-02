@@ -204,3 +204,88 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+
+/* Repeatable row-scoped conditional rule editor */
+.fb-row-rules-editor{margin-top:20px;padding-top:18px;border-top:1px solid var(--fb-border,#e5e7eb)}
+.fb-row-rules-heading p{margin:5px 0 12px;color:var(--fb-muted,#667085);font-size:13px}
+.fb-row-rule-card{margin:12px 0;padding:14px;border:1px solid var(--fb-border,#e5e7eb);border-radius:10px}
+.fb-row-rule-card>label{display:block;margin:10px 0}
+.fb-row-rule-card .fb-rule-card-head{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.fb-row-rule-card .fb-rule-condition{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;margin:10px 0}
+.fb-row-rule-card .fb-rule-condition label{min-width:0}
+.fb-row-rule-card small{display:block;margin-top:10px;color:var(--fb-muted,#667085)}
+.fb-row-rule-errors{margin:10px 0;padding:10px 10px 10px 28px;color:#b42318;background:#fff4f2;border-radius:8px;font-size:13px}
+@media(max-width:640px){.fb-row-rule-card .fb-rule-condition{grid-template-columns:1fr}.fb-row-rule-card .fb-rule-card-head{flex-wrap:wrap}}
+
+/* Repeatable nested-field configuration */
+.fb-nested-field-card{border:1px solid #e7e3ee;border-radius:9px;margin:10px 0;background:#fff;overflow:hidden}
+.fb-nested-field-card>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 12px;cursor:pointer;font-weight:600;list-style-position:inside}
+.fb-nested-field-card>summary small{color:#737b8b;font-weight:500}
+.fb-nested-field-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border-top:1px solid #eeeaf4}
+.fb-nested-field-settings>label{display:flex;flex-direction:column;gap:5px;font-weight:600;min-width:0}
+.fb-nested-field-settings .form-control{width:100%}
+.fb-nested-field-settings .fb-nested-required,.fb-nested-field-settings .fb-nested-address,.fb-nested-field-settings>label:has(textarea),.fb-nested-field-actions{grid-column:1/-1}
+.fb-nested-field-settings .fb-nested-required,.fb-nested-field-settings>label:has(input[type=checkbox]){flex-direction:row;align-items:center}
+.fb-nested-address{display:flex;gap:12px;flex-wrap:wrap;border:1px solid #e7e3ee;border-radius:8px;padding:10px}
+.fb-nested-address legend{font-weight:600;padding:0 5px}
+.fb-nested-field-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fb-nested-field-actions code{font-size:12px;color:#6840c7}
+@media(max-width:767px){.fb-nested-field-settings{grid-template-columns:1fr}.fb-nested-field-settings>*{grid-column:1/-1}}
+
+
+/* Repeatable-field keyboard and screen-reader accessibility */
+.fb-repeatable-child-label,
+.fap-repeatable-child-label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.fb-repeatable-child[tabindex="-1"]:focus,
+.fap-repeatable-child[tabindex="-1"]:focus {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.fb-repeatable-child :is(input, select, textarea, button):focus-visible,
+.fap-repeatable-child :is(input, select, textarea, button):focus-visible,
+.fb-repeatable-row :is(button):focus-visible,
+.fap-repeatable-row :is(button):focus-visible,
+.fb-repeatable-live > button:focus-visible,
+.fap-repeatable > button:focus-visible {
+  outline: 2px solid #5b45d6;
+  outline-offset: 2px;
+}
+.fb-repeatable-child-errors:empty,
+.fap-repeatable-child-errors:empty {
+  display: none;
+}
+
+
+/* Form Builder-wide keyboard accessibility */
+.fb-palette :is(button, input, select, textarea):focus-visible,
+.fb-rules-workspace :is(button, input, select, textarea):focus-visible,
+.fb-nested-fields-editor :is(button, input, select, textarea, summary):focus-visible,
+.fb-editor-grid :is(button, input, select, textarea):focus-visible,
+.fb-field-card:focus-visible,
+.fb-editor-back:focus-visible {
+  outline: 3px solid #5b45d6;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #fff;
+}
+.fb-field-group > h6,
+.fb-rule-card-head strong,
+.fb-nested-field-card > summary {
+  scroll-margin-top: 1rem;
+}
+.fb-rules-empty[role="status"] {
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb-palette *, .fb-rules-workspace *, .fb-editor-grid * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

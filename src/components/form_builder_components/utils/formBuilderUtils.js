@@ -30,5 +30,5 @@ export const PRESENTATION_FIELD_TYPES = [
 
 export const RULE_SOURCE_FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "select", "radio",
-  "checkbox", "checkboxes", "multiselect", "date", "time", "datetime",
+  "checkbox", "checkboxes", "multiselect", "multi_select", "date", "time", "datetime", "datetime-local",
 ];

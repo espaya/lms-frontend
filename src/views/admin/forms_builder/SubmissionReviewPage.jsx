@@ -6,12 +6,15 @@ import {
   writeAdminStore,
 } from "../../../components/form_builder_components/utils/adminStore";
 import "../../../components/form_builder_components/styles/form-builder.css";
+import useModalFocus from "../../../components/form_builder_components/utils/useModalFocus";
 
 const REVIEWABLE_STATUSES = new Set(["submitted", "pending", "changes_requested"]);
 
 export default function SubmissionReviewPage() {
   const [db, setDb] = useState(readAdminStore);
   const [selectedId, setSelectedId] = useState(null);
+  const reviewDialogRef = React.useRef(null);
+  useModalFocus(Boolean(selectedId), reviewDialogRef, () => setSelectedId(null));
   const [comment, setComment] = useState("");
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
@@ -124,7 +127,7 @@ export default function SubmissionReviewPage() {
             </div>
             {selected && (
               <div className="fb-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeReview(); }}>
-                <div className="fb-admin-modal" role="dialog" aria-modal="true" aria-labelledby="submission-review-title">
+                <div ref={reviewDialogRef} tabIndex={-1} className="fb-admin-modal" role="dialog" aria-modal="true" aria-labelledby="submission-review-title">
                   <h3 id="submission-review-title">Review submission</h3>
                   <p>{selected.formTitle || "Form"} · {selected.id}</p>
                   <p className="fb-muted">Submitted: {selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : "—"} · Version: {selected.version || selected.versionId || "Not recorded"}</p>

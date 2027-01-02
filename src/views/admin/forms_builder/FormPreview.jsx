@@ -13,8 +13,13 @@ import SignatureCapture from "../../../components/form_builder_components/compon
 import AnswerPreview from "../../../components/form_builder_components/components/AnswerPreview";
 import {
   evaluateFormRules,
+  resolveNextPageIndex,
+  resolveVisiblePageIndex,
+  getEffectiveFieldState,
   validatePage as validateSchemaPage,
   collectActiveAnswers,
+  getRepeatableRowFieldState,
+  validateFieldValue,
 } from "../../../components/form_builder_components/utils/ruleEngine";
 import {
   getEditableFormVersion,
@@ -26,6 +31,19 @@ const statusStyles = {
   published: "fap-status fap-status-published",
   archived: "fap-status fap-status-archived",
 };
+
+function focusFirstInvalid(container) {
+  if (!container) return;
+  const nested = container.querySelector(".fap-repeatable-child.has-error");
+  const error = nested || container.querySelector(".fap-repeatable-child-error, .fap-validation-error, .fap-error");
+  const target = nested || error?.closest(".fap-preview-field-wrap") || error?.parentElement;
+  if (!target) return;
+  target.scrollIntoView?.({ behavior: "smooth", block: "center" });
+  const control = target.matches?.("input,select,textarea,button,[tabindex]")
+    ? target
+    : target.querySelector?.("input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[tabindex]:not([tabindex='-1'])");
+  control?.focus?.({ preventScroll: true });
+}
 
 function getFormSchema(record) {
   // This is the authenticated admin preview route, so preview the latest draft
@@ -60,75 +78,46 @@ function formatFileSize(bytes) {
     : `${Math.max(1, Math.round(size / 1024))} KB`;
 }
 
-function RepeatablePreview({ field, value = [], onChange, disabled }) {
+function RepeatablePreview({ field, value = [], onChange, disabled, showErrors = false }) {
   const rows = Array.isArray(value) ? value : [];
   const minimum = Math.max(0, Number(field.minItems ?? 0));
-  const maximum = Math.max(minimum, Number(field.maxItems || 5));
+  const maximum = Math.max(minimum, Number(field.maxItems ?? 5));
   const children = Array.isArray(field.children) ? field.children : [];
-
-  const updateRow = (index, key, nextValue) => {
-    onChange(rows.map((row, rowIndex) =>
-      rowIndex === index ? { ...row, [key]: nextValue } : row
-    ));
+  const updateRow = (index, key, nextValue) => onChange(rows.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: nextValue } : row));
+  const renderChild = (child, row, index, childIndex, status) => {
+    const key = child.key || child.id || `child_${childIndex + 1}`;
+    const value = row?.[key] ?? (child.type === "checkbox" ? false : ["checkboxes","multiselect","multi_select"].includes(child.type) ? [] : "");
+    const locked = disabled || !status.enabled;
+    const options = Array.isArray(child.options) ? child.options.map(getOption) : [];
+    let control;
+    if (child.type === "textarea") control = <textarea className="fap-control" rows={child.rows || 3} disabled={locked} required={!!child.required} minLength={child.validation?.minLength ?? undefined} maxLength={child.validation?.maxLength ?? undefined} value={value} placeholder={child.placeholder || ""} onChange={e=>updateRow(index,key,e.target.value)}/>;
+    else if (["select","radio","checkboxes","multiselect","multi_select"].includes(child.type)) {
+      const multi = ["checkboxes","multiselect","multi_select"].includes(child.type);
+      if (child.type === "radio" || child.type === "checkboxes") control = <div className="fap-choice-list">{options.map(option=><label className="fap-choice" key={option.value}><input type={child.type==="radio"?"radio":"checkbox"} name={`${field.key}-${index}-${key}`} disabled={locked} checked={child.type==="radio"?value===option.value:(Array.isArray(value)?value:[]).includes(option.value)} onChange={e=>updateRow(index,key,child.type==="radio"?option.value:e.target.checked?[...(Array.isArray(value)?value:[]),option.value]:(Array.isArray(value)?value:[]).filter(v=>v!==option.value))}/><span>{option.label}</span></label>)}</div>;
+      else control = <select className="fap-control" disabled={locked} multiple={multi} value={multi?(Array.isArray(value)?value:[]):value} onChange={e=>updateRow(index,key,multi?Array.from(e.target.selectedOptions,o=>o.value):e.target.value)}>{!multi&&<option value="">Select an option</option>}{options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select>;
+    } else if (child.type === "checkbox") control = <label className="fap-choice"><input type="checkbox" disabled={locked} checked={value===true} onChange={e=>updateRow(index,key,e.target.checked)}/><span>{child.checkboxLabel||child.label}</span></label>;
+    else if (["date","time","datetime","datetime-local"].includes(child.type)) control = <input className="fap-control" type={child.type==="datetime"?"datetime-local":child.type} disabled={locked} required={!!child.required} value={value} min={child.type==="time"?child.validation?.minTime||undefined:child.validation?.minDate||undefined} max={child.type==="time"?child.validation?.maxTime||undefined:child.validation?.maxDate||undefined} onChange={e=>updateRow(index,key,e.target.value)}/>;
+    else if (child.type === "signature") control = <SignatureCapture value={value} onChange={v=>updateRow(index,key,v)} disabled={locked}/>;
+    else if (child.type === "address") {const parts=child.addressFields?.length?child.addressFields:["street","city","region","postal_code","country"];control=<div className="fap-address-grid">{parts.map(part=><input key={part} className="fap-control" placeholder={part.replace(/_/g," ")} disabled={locked} value={value?.[part]||""} onChange={e=>updateRow(index,key,{...(value||{}),[part]:e.target.value})}/>)}</div>;}
+    else if (["file","image","pdf"].includes(child.type)) {const files=Array.isArray(value)?value:value?[value]:[];const multiple=child.multipleFiles===true;const allowed=child.allowedTypes?.length?child.allowedTypes:child.type==="image"?["image/*"]:child.type==="pdf"?[".pdf","application/pdf"]:[];control=<div className="fap-upload"><input className="fap-control" type="file" disabled={locked} multiple={multiple} accept={allowed.join(",")||undefined} onChange={e=>{const selected=Array.from(e.target.files||[]);const maxCount=multiple?Math.max(1,Number(child.maxFiles||1)):1;const maxBytes=Number(child.maxFileSizeMb||10)*1048576;const valid=f=>!allowed.length||allowed.some(rule=>rule.startsWith(".")?f.name.toLowerCase().endsWith(rule.toLowerCase()):rule.endsWith("/*")?f.type.toLowerCase().startsWith(rule.slice(0,-1).toLowerCase()):f.type.toLowerCase()===rule.toLowerCase());if((multiple?files.length:0)+selected.length<=maxCount&&selected.every(f=>f.size<=maxBytes&&valid(f)))updateRow(index,key,multiple?[...files,...selected].map(f=>({name:f.name,size:f.size,type:f.type,lastModified:f.lastModified})):selected[0]?{name:selected[0].name,size:selected[0].size,type:selected[0].type,lastModified:selected[0].lastModified}:null);e.target.value="";}}/>{files.map((file,n)=><div key={`${file.name}-${n}`}>{file.name}<button type="button" disabled={locked} onClick={()=>updateRow(index,key,multiple?files.filter((_,j)=>j!==n):null)}>Remove</button></div>)}</div>;}
+    else control = <input className="fap-control" type={child.type==="email"?"email":child.type==="number"?"number":child.type==="phone"?"tel":"text"} disabled={locked} required={!!child.required} value={value} placeholder={child.placeholder||""} min={child.validation?.min} max={child.validation?.max} minLength={child.validation?.minLength ?? undefined} maxLength={child.validation?.maxLength ?? undefined} pattern={child.validation?.pattern || undefined} onChange={e=>updateRow(index,key,e.target.value)}/>;
+    const childErrors = showErrors && status.visible && status.enabled ? validateFieldValue(child, value) : [];
+    const childDomId = `fap-repeatable-${field.key || field.id}-${index}-${key}`;
+    const labelId = `${childDomId}-label`;
+    const errorId = `${childDomId}-errors`;
+    return <div className={`fap-repeatable-child${childErrors.length ? " has-error" : ""}`} key={key} role="group" aria-labelledby={labelId} aria-describedby={childErrors.length ? errorId : undefined} tabIndex={-1}>
+      <span className="fap-repeatable-child-label" id={labelId}>{child.label||"Item detail"}{child.required?" *":""}</span>
+      {control}
+      {child.helpText&&<small className="fap-field-help">{child.helpText}</small>}
+      <div className="fap-repeatable-child-errors" id={errorId} aria-live="polite" aria-atomic="true">
+        {childErrors.map((message,errorIndex)=><small className="fap-error fap-repeatable-child-error" key={`${key}-error-${errorIndex}`}>{message}</small>)}
+      </div>
+    </div>;
   };
-
-  return (
-    <div className="fap-repeatable">
-      {rows.map((row, index) => (
-        <div className="fap-repeatable-row" key={`${field.key}-${index}`}>
-          <div className="fap-repeatable-row-head">
-            <strong>Item {index + 1}</strong>
-            <button
-              type="button"
-              className="fap-repeatable-remove"
-              disabled={disabled || rows.length <= minimum}
-              onClick={() => onChange(rows.filter((_, rowIndex) => rowIndex !== index))}
-            >
-              Remove
-            </button>
-          </div>
-          <div className="fap-repeatable-fields">
-            {children.map((child, childIndex) => {
-              const childKey = child.key || child.id || `child_${childIndex + 1}`;
-              const childValue = row?.[childKey] ?? "";
-              const childType = ["text", "number", "email", "date"].includes(child.type)
-                ? child.type
-                : "text";
-              return (
-                <label className="fap-repeatable-child" key={childKey}>
-                  <span>{child.label || "Item detail"}{child.required ? " *" : ""}</span>
-                  <input
-                    className="fap-control"
-                    type={childType}
-                    value={childValue}
-                    disabled={disabled}
-                    onChange={(event) => updateRow(index, childKey, event.target.value)}
-                  />
-                </label>
-              );
-            })}
-            {!children.length && (
-              <small className="fap-field-help">No nested fields have been configured for this group.</small>
-            )}
-          </div>
-        </div>
-      ))}
-      <button
-        type="button"
-        className="fap-btn fap-btn-light fap-repeatable-add"
-        disabled={disabled || rows.length >= maximum}
-        onClick={() => onChange([...rows, {}])}
-      >
-        <i className="ri-add-line" /> Add item
-      </button>
-      <small className="fap-field-help">
-        {minimum > 0 ? `Minimum ${minimum}` : "Optional"} · Maximum {maximum} item(s)
-      </small>
-    </div>
-  );
+  return <div className="fap-repeatable">{rows.map((row,index)=>{const state=getRepeatableRowFieldState(field,row||{});return <div className="fap-repeatable-row" key={`${field.key||field.id}-${index}`} role="group" aria-label={`Repeatable item ${index+1}`}><div className="fap-repeatable-row-head"><strong>Item {index+1}</strong><button type="button" className="fap-repeatable-remove" disabled={disabled||rows.length<=minimum} onClick={()=>onChange(rows.filter((_,j)=>j!==index))} aria-label={`Remove item ${index+1}`}>Remove</button></div><div className="fap-repeatable-fields">{children.map((child,childIndex)=>{const key=child.key||child.id||`child_${childIndex+1}`;const status=state[key]||{visible:true,enabled:true};return status.visible?renderChild(child,row,index,childIndex,status):null;})}{!children.length&&<small className="fap-field-help">No nested fields have been configured for this group.</small>}</div></div>;})}<button type="button" className="fap-btn fap-btn-light fap-repeatable-add" disabled={disabled||rows.length>=maximum} onClick={()=>onChange([...rows,Object.fromEntries(children.map((child,index)=>[child.key||child.id||`child_${index+1}`,child.type==="checkbox"?false:["checkboxes","multiselect","multi_select"].includes(child.type)?[]:""]))])} aria-label="Add repeatable item"><i className="ri-add-line" aria-hidden="true"/> Add item</button><small className="fap-field-help">{minimum>0?`Minimum ${minimum}`:"Optional"} · Maximum {maximum} item(s)</small></div>;
 }
 
-function PreviewField({ field, value, onChange, error, disabled = false }) {
+function PreviewField({ field, value, onChange, onError, error, disabled = false }) {
   const fieldId = field.key || field.id;
   const columnSpan = Math.min(12, Math.max(1, Number(field.columnSpan) || 12));
   const options = Array.isArray(field.options) ? field.options.map(getOption) : [];
@@ -258,8 +247,8 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
         <input
           {...commonProps}
           type={field.type === "date" ? "date" : field.type === "time" ? "time" : "datetime-local"}
-          min={field.validation?.minDate || undefined}
-          max={field.validation?.maxDate || undefined}
+          min={field.type === "time" ? field.validation?.minTime || undefined : field.validation?.minDate || undefined}
+          max={field.type === "time" ? field.validation?.maxTime || undefined : field.validation?.maxDate || undefined}
         />
       );
       break;
@@ -270,15 +259,17 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
       const multiple = field.multipleFiles === true;
       const maxFiles = multiple ? Math.max(1, Number(field.maxFiles || 1)) : 1;
       const allowedTypes = Array.isArray(field.allowedTypes) ? field.allowedTypes : [];
-      const accept = field.type === "image"
-        ? "image/*"
-        : field.type === "pdf"
-          ? "application/pdf,.pdf"
-          : allowedTypes.join(",") || field.accept || undefined;
+      const effectiveAllowedTypes = allowedTypes.length
+        ? allowedTypes
+        : field.type === "image"
+          ? ["image/*"]
+          : field.type === "pdf"
+            ? [".pdf", "application/pdf"]
+            : [];
+      const accept = effectiveAllowedTypes.join(",") || field.accept || undefined;
       const handleFiles = (event) => {
         const selected = Array.from(event.target.files || []);
         const maxBytes = Number(field.maxFileSizeMb || 10) * 1024 * 1024;
-        const effectiveAllowedTypes = allowedTypes.length ? allowedTypes : field.type === "image" ? ["image/*"] : field.type === "pdf" ? [".pdf", "application/pdf"] : [];
         const accepted = (file) => !effectiveAllowedTypes.length || effectiveAllowedTypes.some((ruleValue) => {
           const rule = String(ruleValue).toLowerCase().trim();
           const name = file.name.toLowerCase();
@@ -290,8 +281,10 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
               : mime === rule;
         });
         let message = "";
-        if (selected.length > maxFiles) message = `Select no more than ${maxFiles} file(s).`;
-        else {
+        const existingCount = multiple ? files.length : 0;
+        if (existingCount + selected.length > maxFiles) {
+          message = `You already selected ${existingCount} file(s). Select no more than ${maxFiles} file(s) in total.`;
+        } else {
           const invalid = selected.find((file) => file.size > maxBytes || !accepted(file));
           if (invalid) {
             message = invalid.size > maxBytes
@@ -299,9 +292,16 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
               : `${invalid.name} is not an allowed file type.`;
           }
         }
-        if (message) onChange({ __previewError: message });
-        else onChange(multiple ? [...files, ...selected].slice(0, maxFiles) : selected[0] || null);
-        event.target.value = "";
+
+        // Keep previously selected files intact when a later selection is invalid.
+        // Validation feedback is stored separately from the answer payload.
+        if (message) {
+          onError?.(message);
+        } else {
+          onError?.("");
+          onChange(multiple ? [...files, ...selected] : selected[0] || null);
+        }
+        event.target.value = ""; 
       };
       const currentFiles = value?.__previewError ? [] : files;
       control = (
@@ -320,7 +320,7 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
           {currentFiles.length ? (
             <ul className="fap-upload-file-list">
               {currentFiles.map((file, index) => (
-                <li key={`${file.name}-${file.lastModified || index}`}>
+                <li key={`${file.name}-${file.lastModified || 0}-${index}`}>
                   <span><strong>{file.name}</strong><small>{formatFileSize(file.size)}</small></span>
                   <button
                     type="button"
@@ -341,7 +341,7 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
     case "signature":
       control = (
         <SignatureCapture
-          value={typeof value === "string" ? value : ""}
+          value={typeof value === "string" || (value && typeof value === "object") ? value : ""}
           onChange={onChange}
           disabled={disabled}
           label={field.placeholder || "Draw your signature"}
@@ -381,7 +381,7 @@ function PreviewField({ field, value, onChange, error, disabled = false }) {
       break;
     }
     case "repeatable":
-      control = <RepeatablePreview field={field} value={value} onChange={onChange} disabled={disabled} />;
+      control = <RepeatablePreview field={field} value={value} onChange={onChange} disabled={disabled} showErrors={Boolean(error)} />;
       break;
     default:
       control = (
@@ -429,6 +429,8 @@ export default function FormPreview() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [previewSubmitted, setPreviewSubmitted] = useState(false);
   const [reviewStep, setReviewStep] = useState(false);
+  const previewCardRef = useRef(null);
+  const pendingInvalidFocusRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -508,19 +510,33 @@ export default function FormPreview() {
 
   useEffect(() => {
     if (previousVisiblePages.current !== visiblePages) {
-      // Keep the respondent on the same page when an earlier page is hidden.
-      // If their current page was hidden, move to the nearest remaining page.
-      const previouslyActiveId = previousVisiblePages.current[currentPage]?.id;
-      const preservedIndex = previouslyActiveId
-        ? visiblePages.findIndex((page) => page.id === previouslyActiveId)
-        : -1;
-      const nextIndex = preservedIndex >= 0
-        ? preservedIndex
-        : Math.min(currentPage, Math.max(visiblePages.length - 1, 0));
-      if (nextIndex !== currentPage) setCurrentPage(nextIndex);
+      const nextIndex = resolveVisiblePageIndex(previousVisiblePages.current, visiblePages, currentPage);
+      if (nextIndex >= 0 && nextIndex !== currentPage) setCurrentPage(nextIndex);
+      if (nextIndex < 0) setCurrentPage(0);
       previousVisiblePages.current = visiblePages;
     }
   }, [currentPage, visiblePages]);
+
+  useEffect(() => {
+    const activeKeys = new Set();
+    visiblePages.forEach((visiblePage) => {
+      (visiblePage.fields || []).forEach((field) => {
+        const status = getEffectiveFieldState(field, visiblePage.fields || [], ruleState);
+        if (status.visible && status.enabled) activeKeys.add(field.key || field.id);
+      });
+    });
+    setFieldErrors((current) => {
+      const next = Object.fromEntries(Object.entries(current).filter(([key]) => activeKeys.has(key)));
+      return Object.keys(next).length === Object.keys(current).length ? current : next;
+    });
+  }, [visiblePages, ruleState]);
+
+  useEffect(() => {
+    if (!pendingInvalidFocusRef.current) return;
+    pendingInvalidFocusRef.current = false;
+    const frame = requestAnimationFrame(() => focusFirstInvalid(previewCardRef.current));
+    return () => cancelAnimationFrame(frame);
+  }, [fieldErrors, currentPage]);
 
   const fieldCount = useMemo(
     () => pages.reduce((total, page) => total + (page.fields?.length || 0), 0),
@@ -548,18 +564,11 @@ export default function FormPreview() {
   const validatePage = (page) => {
     const rawErrors = validateSchemaPage(page, answers, ruleState);
     const nextErrors = {};
-    const sectionStates = new Map(
-      (page?.fields || []).filter((field) => field.type === "section").map((field) => [
-        field.id,
-        ruleState.fields?.[field.id] || { visible: true, enabled: true },
-      ]),
-    );
     (page?.fields || []).forEach((field) => {
       const key = field.key || field.id;
       const value = answers[key];
-      const ownState = ruleState.fields?.[field.id] || { visible: true, enabled: true };
-      const parentState = field.sectionId ? sectionStates.get(field.sectionId) : null;
-      if (!ownState.visible || !ownState.enabled || (parentState && (!parentState.visible || !parentState.enabled))) return;
+      const effectiveState = getEffectiveFieldState(field, page?.fields || [], ruleState);
+      if (!effectiveState.visible || !effectiveState.enabled) return;
       if (field.type === "repeatable") {
         const rows = Array.isArray(value) ? value : [];
         const minimum = Math.max(0, Number(field.minItems ?? 0));
@@ -579,51 +588,41 @@ export default function FormPreview() {
       (page?.fields || []).forEach((field) => delete otherPageErrors[field.key || field.id]);
       return { ...otherPageErrors, ...nextErrors };
     });
+    if (Object.keys(nextErrors).length) pendingInvalidFocusRef.current = true;
     return Object.keys(nextErrors).length === 0;
   };
 
   const goNext = () => {
     if (!validatePage(activePage)) return;
-    if (ruleState.navigation) {
-      const targetIndex = visiblePages.findIndex((page) => page.id === ruleState.navigation);
-      // Do not repeatedly send the respondent back to the same page after
-      // arriving at a conditional navigation target.
-      if (targetIndex > currentPage) {
-        setCurrentPage(targetIndex);
-        return;
-      }
-    }
-    setCurrentPage((page) => Math.min(Math.max(visiblePages.length - 1, 0), page + 1));
+    const nextIndex = resolveNextPageIndex(visiblePages, currentPage, ruleState.navigation);
+    if (nextIndex >= 0) setCurrentPage(nextIndex);
   };
 
   const submitPreview = () => {
     const allErrors = {};
     visiblePages.forEach((page) => {
-      Object.assign(allErrors, validateSchemaPage(page, answers, ruleState));
-    });
-    visiblePages.forEach((page) => {
-      const sectionStates = new Map(
-        (page.fields || []).filter((field) => field.type === "section").map((field) => [
-          field.id,
-          ruleState.fields?.[field.id] || { visible: true, enabled: true },
-        ]),
-      );
+      const pageErrors = validateSchemaPage(page, answers, ruleState);
       (page.fields || []).forEach((field) => {
-      const key = field.key || field.id;
-      const value = answers[key];
-      const ownState = ruleState.fields?.[field.id] || { visible: true, enabled: true };
-      const parentState = field.sectionId ? sectionStates.get(field.sectionId) : null;
-      if (!ownState.visible || !ownState.enabled || (parentState && (!parentState.visible || !parentState.enabled))) return;
-      if (["file", "image", "pdf"].includes(field.type) && value?.__previewError) {
-        allErrors[key] = value.__previewError;
-      } else if (allErrors[key]) {
-        const messages = allErrors[key];
-        allErrors[key] = Array.isArray(messages) ? messages[0] : String(messages);
-      }
+        const key = field.key || field.id;
+        const value = answers[key];
+        const effectiveState = getEffectiveFieldState(field, page.fields || [], ruleState);
+        const isActive = effectiveState.visible && effectiveState.enabled;
+
+        // Validation and submission must use the same active-field boundary.
+        // Hidden or disabled fields must not leave stale schema errors behind.
+        if (!isActive) return;
+
+        if (["file", "image", "pdf"].includes(field.type) && value?.__previewError) {
+          allErrors[key] = value.__previewError;
+        } else if (pageErrors[key]) {
+          const messages = pageErrors[key];
+          allErrors[key] = Array.isArray(messages) ? messages[0] : String(messages);
+        }
       });
     });
     setFieldErrors(allErrors);
     if (Object.keys(allErrors).length) {
+      pendingInvalidFocusRef.current = true;
       const firstInvalidPage = visiblePages.findIndex((page) =>
         page.fields?.some((field) => allErrors[field.key || field.id])
       );
@@ -651,6 +650,12 @@ export default function FormPreview() {
           field={field}
           value={answers[fieldKey]}
           onChange={(value) => updateAnswer(field, value)}
+          onError={(message) => setFieldErrors((current) => {
+            const next = { ...current };
+            if (message) next[fieldKey] = message;
+            else delete next[fieldKey];
+            return next;
+          })}
           error={fieldErrors[fieldKey]}
           disabled={!state.enabled}
         />
@@ -902,7 +907,7 @@ export default function FormPreview() {
           {!loading && !error && form && (
             <div className="fap-preview-layout">
               <main className="fap-preview-main">
-                <section className="fap-preview-card">
+                <section className="fap-preview-card" ref={previewCardRef}>
                   <header className="fap-cover">
                     <div className="fap-cover-inner">
                       <span className="fap-category">

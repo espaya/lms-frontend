@@ -29,6 +29,7 @@ import ConditionalLogicBuilder from "../../../components/form_builder_components
 import FormPreviewModal from "../../../components/form_builder_components/components/FormPreviewModal";
 import AdvancedFieldSettings from "../../../components/form_builder_components/components/AdvancedFieldSettings";
 import { validateFormSchema } from "../../../components/form_builder_components/utils/ruleEngine";
+import { mergeFormVersions } from "../../../components/form_builder_components/utils/formConflictResolution";
 import {
   getEditableFormVersion,
   getPublishedFormVersion,
@@ -69,6 +70,59 @@ function getPersistedEditableSchema(record) {
   return getEditableFormVersion(record)?.schema || null;
 }
 
+function getFormSnapshotForInitialBaseline(value) {
+  return JSON.stringify(value);
+}
+
+function hydrateServerFormRecord(record) {
+  const schema = getEditableFormVersion(record)?.schema;
+  if (!schema) return null;
+  const loaded = fromApiSchema(schema);
+  return {
+    ...loaded,
+    title: record.title || loaded.title,
+    description: record.description ?? loaded.description ?? "",
+    category: record.category || loaded.category || "General",
+  };
+}
+
+function formatConflictValue(value) {
+  if (value === undefined) return "(removed)";
+  if (value === null || value === "") return "(empty)";
+  if (typeof value === "object") {
+    const serialized = JSON.stringify(value);
+    return serialized.length > 180 ? `${serialized.slice(0, 177)}…` : serialized;
+  }
+  const text = String(value);
+  return text.length > 180 ? `${text.slice(0, 177)}…` : text;
+}
+
+// Preserve submitted option values when visible labels are edited.
+function renameChoiceOption(option, nextLabel) {
+  if (option && typeof option === "object") {
+    const stableValue = option.value ?? option.label ?? "";
+    return { ...option, value: String(stableValue), label: nextLabel };
+  }
+  return { label: nextLabel, value: String(option ?? "") };
+}
+
+function createEmptyForm() {
+  return {
+    title: "Untitled form",
+    description:
+      "Add a short description to explain the purpose of this form.",
+    category: "General",
+    completionMessage: "Thank you. Your response has been submitted.",
+    rules: [],
+    settings: {
+      showProgress: true,
+      allowReview: false,
+      allowSaveResume: true,
+    },
+    pages: [makePage(1)],
+  };
+}
+
 /**
  * FirstAccess LMS — Form Builder workspace.
  *
@@ -84,16 +138,22 @@ export default function FormBuilder() {
 
   const [activeFormId, setActiveFormId] = useState(requestedFormId);
 
-  const [form, setForm] = useState(() => {
+  // Build the initial form exactly once so the clean baseline uses the same
+  // generated page/field identities as the visible canvas. Creating two
+  // independent empty forms here makes a pristine new form look dirty.
+  const initialStateRef = useRef(null);
+  if (!initialStateRef.current) {
+    let initialForm = null;
+    let recoveredNewForm = false;
+    const requestedId =
+      routeFormId || new URLSearchParams(window.location.search).get("form");
     try {
-      const requestedId =
-        routeFormId || new URLSearchParams(window.location.search).get("form");
       if (requestedId) {
         const existingRecord = readAdminStore().forms.find(
           (item) => String(item.id) === String(requestedId),
         );
         if (existingRecord?.schema) {
-          return {
+          initialForm = {
             ...existingRecord.schema,
             title: existingRecord.schema.title || existingRecord.title,
             description:
@@ -122,43 +182,46 @@ export default function FormBuilder() {
       }
       // A route edit must be hydrated from Laravel, never from the last form
       // that happened to be open in this browser.
-      const saved = requestedId ? null : localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return {
-          ...parsed,
-          rules: Array.isArray(parsed.rules) ? parsed.rules : [],
-          settings: parsed.settings || {
-            showProgress: true,
-            allowReview: false,
-            allowSaveResume: true,
-          },
-        };
-      }
+      // A new-form route must always start clean. The single legacy recovery
+      // key is shared by all forms, so restoring it here can leak the previous
+      // form's title, fields, rules and settings into a new form.
     } catch (error) {
       console.warn("Unable to restore form builder draft", error);
     }
-    return {
-      title: "Untitled form",
-      description:
-        "Add a short description to explain the purpose of this form.",
-      category: "General",
-      completionMessage: "Thank you. Your response has been submitted.",
-      rules: [],
-      settings: {
-        showProgress: true,
-        allowReview: false,
-        allowSaveResume: true,
-      },
-      pages: [makePage(1)],
+    try {
+      if (!requestedId) {
+        const recovery = JSON.parse(
+          localStorage.getItem(`${STORAGE_KEY}:new`) || "null",
+        );
+        if (recovery?.identity === "new" && recovery.form) {
+          initialForm = recovery.form;
+          recoveredNewForm = true;
+        }
+      }
+    } catch (error) {
+      console.warn("Unable to restore new-form recovery copy", error);
+    }
+    if (!initialForm) initialForm = createEmptyForm();
+    initialStateRef.current = {
+      form: initialForm,
+      baseline: requestedId
+        ? null
+        : recoveredNewForm
+          ? getFormSnapshotForInitialBaseline(createEmptyForm())
+          : getFormSnapshotForInitialBaseline(initialForm),
     };
-  });
+  }
 
+  const [form, setForm] = useState(initialStateRef.current.form);
   const [activePageId, setActivePageId] = useState(form.pages[0]?.id);
   const [selectedFieldId, setSelectedFieldId] = useState(null);
   const [activeTab, setActiveTab] = useState("build");
   const [showPreview, setShowPreview] = useState(false);
   const [savedAt, setSavedAt] = useState(null);
+  const [autoSaveStatus, setAutoSaveStatus] = useState("idle");
+  const [autoSaveRetryToken, setAutoSaveRetryToken] = useState(0);
+  const [versionConflict, setVersionConflict] = useState(null);
+  const [conflictResolutions, setConflictResolutions] = useState({});
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [loadingServerForm, setLoadingServerForm] = useState(false);
@@ -168,9 +231,77 @@ export default function FormBuilder() {
   const [draggingFieldId, setDraggingFieldId] = useState(null);
   const canvasRef = useRef(null);
   const propertiesEditorRef = useRef(null);
+  const currentFormRef = useRef(form);
+  currentFormRef.current = form;
+  // Incremented whenever navigation moves to a different form. Async work from
+  // an older form may finish, but must not mutate the newly opened form state.
+  const formSessionRef = useRef(0);
+  const allowHistoryMutationRef = useRef(false);
+  // Synchronous locks prevent duplicate requests before React has rendered the
+  // disabled button state. Save and publish share one lock to avoid races.
+  const persistenceOperationRef = useRef(null);
+
+  const previousRequestedFormId = useRef(requestedFormId);
+  const baselineFormRef = useRef(initialStateRef.current.baseline);
+  const recoveryIdentityRef = useRef(requestedFormId || "new");
+  // When a new form is first persisted, the URL gains its server ID. Treat
+  // that identity adoption as the same editing session, not as navigation to
+  // another form (which would otherwise clear the in-flight form state).
+  const pendingCreatedFormIdRef = useRef(null);
+  const skipCreatedFormLoadRef = useRef(null);
+
+  const getRecoveryKey = (identity) => `${STORAGE_KEY}:${identity || "new"}`;
+  const getFormSnapshot = (value) => JSON.stringify(value);
 
   useEffect(() => {
-    setActiveFormId(requestedFormId);
+    const previousId = previousRequestedFormId.current;
+    const nextId = requestedFormId || undefined;
+
+    // React Router can keep this component mounted while the URL changes.
+    // Reset all form-specific state when moving between form identities so a
+    // previous form can never remain visible while the next one is loading.
+    if (String(previousId || "") !== String(nextId || "")) {
+      previousRequestedFormId.current = nextId;
+
+      const createdId = pendingCreatedFormIdRef.current;
+      const isNewFormIdentityAdoption =
+        !previousId && nextId && String(createdId || "") === String(nextId);
+
+      if (isNewFormIdentityAdoption) {
+        // The current canvas is the form that was just created. Keep it intact;
+        // the save/publish operation will finish and establish its baseline.
+        pendingCreatedFormIdRef.current = null;
+        skipCreatedFormLoadRef.current = String(nextId);
+        recoveryIdentityRef.current = String(nextId);
+        setActiveFormId(nextId);
+        return;
+      }
+
+      formSessionRef.current += 1;
+      const nextForm = createEmptyForm();
+      setForm(nextForm);
+      baselineFormRef.current = nextId
+        ? null
+        : getFormSnapshot(nextForm);
+      recoveryIdentityRef.current = nextId || "new";
+      setActivePageId(null);
+      setSelectedFieldId(null);
+      setActiveTab("build");
+      setShowPreview(false);
+      setSavedAt(null);
+      setAutoSaveStatus("idle");
+      setVersionConflict(null);
+      setConflictResolutions({});
+      setSaving(false);
+      setPublishing(false);
+      setDraggingFieldId(null);
+      setServerFormLoadError("");
+      setServerFormLoaded(!nextId);
+      setLoadingServerForm(Boolean(nextId));
+      setLoadAttempt(0);
+    }
+
+    setActiveFormId(nextId);
   }, [requestedFormId]);
 
   useEffect(() => {
@@ -182,10 +313,16 @@ export default function FormBuilder() {
       return;
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(form));
-      setSavedAt(new Date());
+      const identity = String(requestedFormId || "new");
+      const snapshot = {
+        identity,
+        form,
+        updatedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(getRecoveryKey(identity), JSON.stringify(snapshot));
+      setSavedAt(new Date(snapshot.updatedAt));
     } catch (error) {
-      console.warn("Unable to save form builder draft", error);
+      console.warn("Unable to save form builder recovery copy", error);
     }
   }, [
     form,
@@ -195,15 +332,216 @@ export default function FormBuilder() {
     requestedFormId,
   ]);
 
-  // Load an existing form from Laravel for /forms/:id/edit or legacy ?form={id}.
+  // Debounced autosave applies only to an existing server-backed form. New
+  // forms remain local recovery drafts until the user explicitly creates them.
+  // A failed autosave is not retried in a tight loop; the user can retry it.
+  useEffect(() => {
+    if (
+      !activeFormId ||
+      !serverFormLoaded ||
+      serverFormLoadError ||
+      String(activeFormId) !== String(requestedFormId || activeFormId) ||
+      !baselineFormRef.current ||
+      versionConflict ||
+      getFormSnapshot(form) === baselineFormRef.current
+    ) {
+      if (serverFormLoaded && !serverFormLoadError && autoSaveStatus !== "saving") {
+        setAutoSaveStatus("idle");
+      }
+      return undefined;
+    }
+
+    let retryTimer;
+    const saveTimer = window.setTimeout(async () => {
+      if (persistenceOperationRef.current) {
+        retryTimer = window.setTimeout(
+          () => setAutoSaveRetryToken((token) => token + 1),
+          1000,
+        );
+        return;
+      }
+
+      const saveSession = formSessionRef.current;
+      const submittedFormSnapshot = getFormSnapshot(currentFormRef.current);
+      const submittedForm = JSON.parse(submittedFormSnapshot);
+      const submittedApiSchema = toApiSchema(submittedForm);
+      const submittedMetadata = {
+        title: submittedForm.title?.trim() || "Untitled form",
+        description: submittedForm.description || "",
+        category: submittedForm.category || "General",
+      };
+      const formId = activeFormId;
+
+      persistenceOperationRef.current = "autosave";
+      setAutoSaveStatus("saving");
+
+      try {
+        await assertServerVersionUnchanged(formId);
+        await saveFormDraft(formId, submittedApiSchema);
+        await updateFormRequest(formId, submittedMetadata);
+        const refreshedRecord = await getForm(formId);
+        const persistedSchema = getPersistedEditableSchema(refreshedRecord);
+
+        if (!persistedSchema || !persistedValueMatches(persistedSchema, submittedApiSchema)) {
+          throw new Error(
+            "The autosave request was accepted, but the saved schema could not be verified. Your browser recovery copy is still available.",
+          );
+        }
+
+        if (formSessionRef.current !== saveSession) return;
+        baselineFormRef.current = submittedFormSnapshot;
+
+        if (getFormSnapshot(currentFormRef.current) === submittedFormSnapshot) {
+          try {
+            localStorage.removeItem(getRecoveryKey(formId));
+            localStorage.removeItem(getRecoveryKey("new"));
+          } catch (storageError) {
+            console.warn("Unable to clear autosaved recovery copy", storageError);
+          }
+          setAutoSaveStatus("saved");
+        } else {
+          // Newer edits remain dirty and will be picked up by the next debounce.
+          setAutoSaveStatus("idle");
+        }
+      } catch (error) {
+        if (formSessionRef.current === saveSession) {
+          console.error("Form autosave failed:", error);
+          setAutoSaveStatus("error");
+        }
+      } finally {
+        if (persistenceOperationRef.current === "autosave") {
+          persistenceOperationRef.current = null;
+        }
+      }
+    }, 1800);
+
+    return () => {
+      window.clearTimeout(saveTimer);
+      if (retryTimer) window.clearTimeout(retryTimer);
+    };
+  }, [
+    form,
+    activeFormId,
+    requestedFormId,
+    serverFormLoaded,
+    serverFormLoadError,
+    autoSaveRetryToken,
+    versionConflict,
+  ]);
+
+  // Warn before leaving when the current form differs from its last
+  // authoritative server baseline. Recovery copies remain available either way.
+  useEffect(() => {
+    if (!serverFormLoaded || serverFormLoadError) return undefined;
+    const baseline = baselineFormRef.current;
+    if (!baseline) return undefined;
+    const isDirty = getFormSnapshot(form) !== baseline;
+    if (!isDirty) return undefined;
+
+    const handleBeforeUnload = (event) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [form, serverFormLoaded, serverFormLoadError]);
+
+  // Guard both declarative links and history-based navigation. The history
+  // wrappers cover React Router navigate()/navigate(-1) calls that do not
+  // originate from an anchor. A capture-phase popstate guard prevents the
+  // router from observing a cancelled browser Back/Forward transition.
+  useEffect(() => {
+    if (!serverFormLoaded || serverFormLoadError) return undefined;
+
+    const hasUnsavedChanges = () =>
+      Boolean(baselineFormRef.current) &&
+      getFormSnapshot(currentFormRef.current) !== baselineFormRef.current;
+    const askToLeave = () => !hasUnsavedChanges() || window.confirm(
+      "You have unsaved form changes. Leave this page? A browser recovery copy has been kept, but your latest changes have not been saved to the database."
+    );
+
+    const handleDocumentClick = (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const anchor = event.target?.closest?.("a[href]");
+      if (!anchor || anchor.hasAttribute("download")) return;
+      if (anchor.target && anchor.target.toLowerCase() !== "_self") return;
+      if (anchor.hasAttribute("data-fb-allow-unsaved-navigation")) return;
+      let destination;
+      try { destination = new URL(anchor.href, window.location.href); } catch (_) { return; }
+      if (destination.origin !== window.location.origin || destination.href === window.location.href) return;
+      if (!askToLeave()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    const history = window.history;
+    const originalPushState = history.pushState;
+    const originalReplaceState = history.replaceState;
+    const guardedHistoryCall = (original) => function (...args) {
+      const target = args[2];
+      let changesLocation = false;
+      if (target != null) {
+        try {
+          const next = new URL(String(target), window.location.href);
+          changesLocation = next.origin === window.location.origin && next.href !== window.location.href;
+        } catch (_) { changesLocation = false; }
+      }
+      if (!allowHistoryMutationRef.current && changesLocation && !askToLeave()) return;
+      return original.apply(this, args);
+    };
+    history.pushState = guardedHistoryCall(originalPushState);
+    history.replaceState = guardedHistoryCall(originalReplaceState);
+
+    let restoringCancelledPop = false;
+    const handlePopState = (event) => {
+      if (restoringCancelledPop) {
+        restoringCancelledPop = false;
+        return;
+      }
+      if (!hasUnsavedChanges()) return;
+      if (askToLeave()) return;
+      // Stop React Router's bubble-phase listener from committing the route.
+      // The compensating forward transition must not prompt a second time.
+      event.stopImmediatePropagation();
+      restoringCancelledPop = true;
+      history.go(1);
+    };
+
+    document.addEventListener("click", handleDocumentClick, true);
+    window.addEventListener("popstate", handlePopState, true);
+    return () => {
+      document.removeEventListener("click", handleDocumentClick, true);
+      window.removeEventListener("popstate", handlePopState, true);
+      if (history.pushState !== originalPushState) history.pushState = originalPushState;
+      if (history.replaceState !== originalReplaceState) history.replaceState = originalReplaceState;
+    };
+  }, [serverFormLoaded, serverFormLoadError]);
+
+  // Load the form identified by the current URL. Do not use activeFormId here:
+  // it is synchronized by the reset effect and can still contain the previous
+  // route's ID during the first render after navigation.
   useEffect(() => {
     let cancelled = false;
+    const formIdForRequest = requestedFormId || undefined;
 
     async function loadServerForm() {
+      // A newly created form is already present in the canvas. Its first save
+      // must not trigger a second load that races with the save operation.
+      if (
+        formIdForRequest &&
+        String(skipCreatedFormLoadRef.current || "") === String(formIdForRequest)
+      ) {
+        skipCreatedFormLoadRef.current = null;
+        setLoadingServerForm(false);
+        setServerFormLoaded(true);
+        return;
+      }
+
       setServerFormLoadError("");
       setServerFormLoaded(false);
 
-      if (!activeFormId) {
+      if (!formIdForRequest) {
         setLoadingServerForm(false);
         setServerFormLoaded(true);
         return;
@@ -211,26 +549,47 @@ export default function FormBuilder() {
 
       setLoadingServerForm(true);
       try {
-        const record = await getForm(activeFormId);
+        const record = await getForm(formIdForRequest);
         if (cancelled) return;
 
         // The builder edits the newest draft when one exists. Otherwise it
         // starts from the current published version without mutating history.
         const editableVersion = getEditableFormVersion(record);
         const schemaToLoad = editableVersion?.schema;
+        setVersionConflict(null);
 
         if (schemaToLoad) {
-          const loaded = fromApiSchema(schemaToLoad);
-          // The form resource is authoritative for its current display metadata;
-          // the selected version remains authoritative for pages and fields.
-          const hydrated = {
-            ...loaded,
-            title: record.title || loaded.title,
-            description: record.description ?? loaded.description ?? "",
-            category: record.category || loaded.category || "General",
-          };
-          setForm((current) => ({ ...current, ...hydrated }));
-          setActivePageId(hydrated.pages[0]?.id);
+          // The form resource is authoritative for display metadata; the selected version supplies the editable schema.
+          const hydrated = hydrateServerFormRecord(record);
+          baselineFormRef.current = getFormSnapshot(hydrated);
+          let formToUse = hydrated;
+          try {
+            const recovery = JSON.parse(
+              localStorage.getItem(getRecoveryKey(formIdForRequest)) || "null",
+            );
+            if (
+              String(recovery?.identity || "") === String(formIdForRequest) &&
+              recovery.form &&
+              getFormSnapshot(recovery.form) !== baselineFormRef.current
+            ) {
+              const choice = await Swal.fire({
+                icon: "question",
+                title: "Recover unsaved changes?",
+                text: "A browser recovery copy exists for this form and differs from the latest server version.",
+                showCancelButton: true,
+                confirmButtonText: "Recover changes",
+                cancelButtonText: "Use server version",
+              });
+              if (cancelled) return;
+              if (choice.isConfirmed) formToUse = recovery.form;
+              else localStorage.removeItem(getRecoveryKey(formIdForRequest));
+            }
+          } catch (recoveryError) {
+            console.warn("Unable to inspect form recovery copy", recoveryError);
+          }
+          if (cancelled) return;
+          setForm(formToUse);
+          setActivePageId(formToUse.pages[0]?.id);
         } else {
           setForm((current) => ({
             ...current,
@@ -260,7 +619,7 @@ export default function FormBuilder() {
     return () => {
       cancelled = true;
     };
-  }, [activeFormId, loadAttempt]);
+  }, [requestedFormId, loadAttempt]);
 
   const activePage =
     form.pages.find((page) => page.id === activePageId) || form.pages[0];
@@ -295,6 +654,74 @@ export default function FormBuilder() {
   );
   const apiSchema = useMemo(() => toApiSchema(form), [form]);
   const schemaErrors = useMemo(() => validateFormSchema(form), [form]);
+  const conflictMerge = useMemo(() => {
+    if (!versionConflict?.baseForm || !versionConflict?.localForm || !versionConflict?.remoteForm) {
+      return null;
+    }
+    return mergeFormVersions(
+      versionConflict.baseForm,
+      versionConflict.localForm,
+      versionConflict.remoteForm,
+      conflictResolutions,
+    );
+  }, [versionConflict, conflictResolutions]);
+
+  function applyConflictMerge() {
+    if (!versionConflict?.remoteForm || !conflictMerge) return;
+    const unresolved = conflictMerge.conflicts.filter(
+      (item) => !conflictResolutions[item.path],
+    );
+    if (unresolved.length) return;
+
+    const merged = conflictMerge.merged;
+    const remoteSnapshot = getFormSnapshot(versionConflict.remoteForm);
+    baselineFormRef.current = remoteSnapshot;
+    setForm(merged);
+    currentFormRef.current = merged;
+    setVersionConflict(null);
+    setConflictResolutions({});
+    setAutoSaveStatus("idle");
+    setAutoSaveRetryToken((token) => token + 1);
+    try {
+      localStorage.setItem(
+        getRecoveryKey(activeFormId),
+        JSON.stringify({
+          identity: String(activeFormId),
+          form: merged,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    } catch (error) {
+      console.warn("Unable to update recovery copy after conflict merge", error);
+    }
+  }
+
+  async function assertServerVersionUnchanged(formId) {
+    if (!formId || !baselineFormRef.current) return;
+    const latestRecord = await getForm(formId);
+    const latestForm = hydrateServerFormRecord(latestRecord);
+    if (!latestForm) {
+      const conflict = {
+        message: "The latest server draft could not be identified. Saving is paused to protect your local changes.",
+        detectedAt: new Date().toISOString(),
+      };
+      setVersionConflict(conflict);
+      throw new Error(conflict.message);
+    }
+    const latestSnapshot = getFormSnapshot(latestForm);
+    if (latestSnapshot !== baselineFormRef.current) {
+      const conflict = {
+        message: "This form was changed elsewhere after you opened it. Review the differences below and choose which value to keep for each concurrent change.",
+        detectedAt: new Date().toISOString(),
+        baseForm: JSON.parse(baselineFormRef.current),
+        localForm: clone(currentFormRef.current),
+        remoteForm: clone(latestForm),
+      };
+      setConflictResolutions({});
+      setVersionConflict(conflict);
+      throw new Error(conflict.message);
+    }
+  }
 
   async function ensureServerForm() {
     if (activeFormId) return activeFormId;
@@ -309,14 +736,21 @@ export default function FormBuilder() {
     if (!id)
       throw new Error("Laravel created the form but did not return its ID.");
 
+    pendingCreatedFormIdRef.current = String(id);
     setActiveFormId(id);
     const url = new URL(window.location.href);
     url.searchParams.set("form", id);
-    window.history.replaceState({}, "", url.toString());
+    allowHistoryMutationRef.current = true;
+    try {
+      window.history.replaceState({}, "", url.toString());
+    } finally {
+      allowHistoryMutationRef.current = false;
+    }
     return id;
   }
 
   async function saveDraftToAdminStore() {
+    if (persistenceOperationRef.current) return;
     if (
       requestedFormId &&
       (String(activeFormId || "") !== String(requestedFormId) ||
@@ -342,27 +776,52 @@ export default function FormBuilder() {
       return;
     }
 
+    const submittedFormSnapshot = getFormSnapshot(form);
+    const submittedApiSchema = toApiSchema(form);
+    const submittedMetadata = {
+      title: form.title.trim(),
+      description: form.description || "",
+      category: form.category || "General",
+    };
+    const saveSession = formSessionRef.current;
+    persistenceOperationRef.current = "save";
     setSaving(true);
     try {
       const formId = await ensureServerForm();
 
+      // Refuse stale writes when another session has changed the server draft.
+      await assertServerVersionUnchanged(formId);
+
       // Persist the schema first, then synchronize the form resource metadata.
       // This applies equally to draft and published forms: editing a published
       // form is saved as a new editable draft, preserving published history.
-      await saveFormDraft(formId, apiSchema);
-      await updateFormRequest(formId, {
-        title: form.title.trim(),
-        description: form.description || "",
-        category: form.category || "General",
-      });
+      await saveFormDraft(formId, submittedApiSchema);
+      await updateFormRequest(formId, submittedMetadata);
 
       // Do not report success until Laravel returns the saved schema.
       const refreshedRecord = await getForm(formId);
       const persistedSchema = getPersistedEditableSchema(refreshedRecord);
-      if (!persistedSchema || !persistedValueMatches(persistedSchema, apiSchema)) {
+      if (!persistedSchema || !persistedValueMatches(persistedSchema, submittedApiSchema)) {
         throw new Error(
           "Laravel accepted the save request, but the refreshed form record does not contain the latest schema. The changes have not been verified as persisted. Please check the save-draft API response and backend version handling.",
         );
+      }
+      if (formSessionRef.current === saveSession) {
+        baselineFormRef.current = submittedFormSnapshot;
+      }
+      // The user may continue editing while the request is in flight, or may
+      // navigate to another form. Only clear recovery data for the same editing
+      // session when its current canvas is exactly what was saved.
+      if (
+        formSessionRef.current === saveSession &&
+        getFormSnapshot(currentFormRef.current) === submittedFormSnapshot
+      ) {
+        try {
+          localStorage.removeItem(getRecoveryKey(formId));
+          localStorage.removeItem(getRecoveryKey("new"));
+        } catch (storageError) {
+          console.warn("Unable to clear saved form recovery copy", storageError);
+        }
       }
 
       await Swal.fire({
@@ -380,11 +839,15 @@ export default function FormBuilder() {
         text: getApiErrorMessage(error),
       });
     } finally {
-      setSaving(false);
+      if (persistenceOperationRef.current === "save") {
+        persistenceOperationRef.current = null;
+      }
+      if (formSessionRef.current === saveSession) setSaving(false);
     }
   }
 
   async function publishLocalVersion() {
+    if (persistenceOperationRef.current) return;
     if (
       requestedFormId &&
       (String(activeFormId || "") !== String(requestedFormId) ||
@@ -429,17 +892,23 @@ export default function FormBuilder() {
 
     if (!confirmed.isConfirmed) return;
 
+    const publishSession = formSessionRef.current;
+    const publishedSnapshot = getFormSnapshot(form);
+    const publishedApiSchema = toApiSchema(form);
+    const publishedMetadata = {
+      title: form.title.trim(),
+      description: form.description || "",
+      category: form.category || "General",
+    };
+    persistenceOperationRef.current = "publish";
     setPublishing(true);
     try {
       const formId = await ensureServerForm();
 
-      await updateFormRequest(formId, {
-        title: form.title.trim(),
-        description: form.description || "",
-        category: form.category || "General",
-      });
+      await assertServerVersionUnchanged(formId);
+      await updateFormRequest(formId, publishedMetadata);
 
-      const publishResult = await publishForm(formId, apiSchema);
+      const publishResult = await publishForm(formId, publishedApiSchema);
 
       // Refresh the authoritative record after publishing. The API response
       // alone may be a message wrapper rather than the persisted version.
@@ -451,20 +920,31 @@ export default function FormBuilder() {
         console.warn("Form published, but version history could not be refreshed:", refreshError);
       }
 
+      // A publish request may finish after the user has navigated to another
+      // form. The server operation belongs to the original form, but its
+      // completion must not display stale UI or alter the new form's state.
+      if (formSessionRef.current !== publishSession) return;
+
       const versionLabel =
         getVersionLabel(publishedVersion) ||
         getVersionLabel(publishResult?.version || publishResult) ||
         publishResult?.version_number ||
         "";
 
+      const hasNewerLocalEdits =
+        getFormSnapshot(currentFormRef.current) !== publishedSnapshot;
+
       await Swal.fire({
         icon: "success",
         title: "Form published",
-        text: versionLabel
-          ? `${versionLabel} has been published successfully.`
-          : "The publish request was accepted. Refresh the form to verify its version history.",
+        text: hasNewerLocalEdits
+          ? "The form version was published successfully. You made additional changes while publishing; those newer changes are still unsaved."
+          : versionLabel
+            ? `${versionLabel} has been published successfully.`
+            : "The publish request was accepted. Refresh the form to verify its version history.",
       });
     } catch (error) {
+      if (formSessionRef.current !== publishSession) return;
       console.error("Form publishing failed:", error);
       await Swal.fire({
         icon: "error",
@@ -472,7 +952,10 @@ export default function FormBuilder() {
         text: getApiErrorMessage(error),
       });
     } finally {
-      setPublishing(false);
+      if (persistenceOperationRef.current === "publish") {
+        persistenceOperationRef.current = null;
+      }
+      if (formSessionRef.current === publishSession) setPublishing(false);
     }
   }
 
@@ -575,9 +1058,11 @@ export default function FormBuilder() {
           "checkbox",
           "checkboxes",
           "multiselect",
+          "multi_select",
           "date",
           "time",
           "datetime",
+          "datetime-local",
         ].includes(f.type),
       );
     const targets = form.pages
@@ -652,11 +1137,15 @@ export default function FormBuilder() {
       "checkbox",
       "checkboxes",
       "multiselect",
+      "multi_select",
       "date",
       "time",
       "datetime",
+      "datetime-local",
     ].includes(f.type),
   );
+  // Repeatable fields are conditional targets at the parent-group level.
+  // Row-scoped child rules are deliberately not part of this schema yet.
   const ruleTargets = allFields.filter(
     (f) => !["heading", "paragraph", "divider", "pagebreak"].includes(f.type),
   );
@@ -888,16 +1377,133 @@ export default function FormBuilder() {
                         ? "Saving to database…"
                         : publishing
                           ? "Publishing…"
-                          : savedAt
-                            ? "Browser recovery copy updated"
-                            : "Unsaved changes"}
+                          : autoSaveStatus === "saving"
+                            ? "Autosaving to database…"
+                            : autoSaveStatus === "saved"
+                              ? "All changes saved automatically"
+                              : versionConflict
+                                ? "Server version conflict — saving paused"
+                                : autoSaveStatus === "error"
+                                  ? "Autosave failed — recovery copy retained"
+                                : activeFormId && baselineFormRef.current &&
+                                    getFormSnapshot(form) !== baselineFormRef.current
+                                  ? "Changes pending autosave"
+                                  : savedAt
+                                    ? "Browser recovery copy updated"
+                                    : "Unsaved changes"}
                   </span>
+                  {autoSaveStatus === "error" && activeFormId && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => {
+                        setAutoSaveStatus("idle");
+                        setAutoSaveRetryToken((token) => token + 1);
+                      }}
+                    >
+                      Retry autosave
+                    </button>
+                  )}
                 </div>
                 <p className="fb-subtitle">
                   {activeFormId
                     ? "Edit the existing form. Save changes as a draft or publish a new version."
                     : "Create and configure a form for your learners and staff."}
                 </p>
+                {versionConflict && (
+                  <div className="alert alert-warning mt-2" role="alert">
+                    <strong>Newer server version detected.</strong>{" "}
+                    {versionConflict.message} Your local recovery copy is preserved.
+                    {conflictMerge?.conflicts?.length > 0 && (
+                      <div className="mt-3">
+                        <p className="mb-2">
+                          The following items changed both locally and on the server.
+                          Choose which version to keep for each item.
+                        </p>
+                        <div className="fb-conflict-list">
+                          {conflictMerge.conflicts.map((item) => (
+                            <div className="border rounded p-2 mb-2" key={item.path}>
+                              <strong className="d-block mb-2">{item.label}</strong>
+                              <div className="small text-muted mb-2">
+                                Original: {formatConflictValue(item.base)}
+                              </div>
+                              <label className="d-block mb-1">
+                                <input
+                                  type="radio"
+                                  name={`conflict-${item.path}`}
+                                  value="local"
+                                  checked={conflictResolutions[item.path] === "local"}
+                                  onChange={() => setConflictResolutions((current) => ({
+                                    ...current,
+                                    [item.path]: "local",
+                                  }))}
+                                />{" "}
+                                Keep my local change: {formatConflictValue(item.local)}
+                              </label>
+                              <label className="d-block">
+                                <input
+                                  type="radio"
+                                  name={`conflict-${item.path}`}
+                                  value="remote"
+                                  checked={conflictResolutions[item.path] === "remote"}
+                                  onChange={() => setConflictResolutions((current) => ({
+                                    ...current,
+                                    [item.path]: "remote",
+                                  }))}
+                                />{" "}
+                                Use server change: {formatConflictValue(item.remote)}
+                              </label>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success me-2"
+                          disabled={conflictMerge.conflicts.some((item) => !conflictResolutions[item.path])}
+                          onClick={applyConflictMerge}
+                        >
+                          Apply selected merge
+                        </button>
+                      </div>
+                    )}
+                    {conflictMerge && conflictMerge.conflicts.length === 0 && (
+                      <div className="mt-2">
+                        <p className="mb-2">
+                          Your changes do not overlap with the server changes. They can be merged automatically.
+                        </p>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-success me-2"
+                          onClick={applyConflictMerge}
+                        >
+                          Apply safe merge
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary ms-2"
+                      onClick={async () => {
+                        const choice = await Swal.fire({
+                          icon: "warning",
+                          title: "Load the latest server version?",
+                          text: "Your current local edits will remain in the browser recovery copy, but the editor will reload the latest server version.",
+                          showCancelButton: true,
+                          confirmButtonText: "Load latest version",
+                          cancelButtonText: "Keep editing",
+                        });
+                        if (choice.isConfirmed) {
+                          setVersionConflict(null);
+                          setConflictResolutions({});
+                          setServerFormLoaded(false);
+                          setLoadAttempt((attempt) => attempt + 1);
+                        }
+                      }}
+                    >
+                      Discard local edits and load latest
+                    </button>
+                  </div>
+                )}
                 {serverFormLoadError && (
                   <div className="alert alert-danger mt-2" role="alert">
                     <strong>Could not load this form.</strong>{" "}
@@ -938,6 +1544,7 @@ export default function FormBuilder() {
                   disabled={
                     saving ||
                     publishing ||
+                    Boolean(versionConflict) ||
                     loadingServerForm ||
                     (Boolean(requestedFormId) &&
                       (String(activeFormId || "") !== String(requestedFormId) ||
@@ -955,6 +1562,7 @@ export default function FormBuilder() {
                   disabled={
                     saving ||
                     publishing ||
+                    Boolean(versionConflict) ||
                     loadingServerForm ||
                     (Boolean(requestedFormId) &&
                       (String(activeFormId || "") !== String(requestedFormId) ||
@@ -1120,6 +1728,17 @@ export default function FormBuilder() {
                         <div
                           key={field.id}
                           className={`fb-field-card ${selectedFieldId === field.id ? "selected" : ""} ${field.sectionId ? "fb-field-in-section" : ""}`}
+                          role="group"
+                          tabIndex={0}
+                          aria-label={`Form field ${index + 1}: ${field.label || typeLabel(field.type)}. Select to edit properties.`}
+                          onKeyDown={(event) => {
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setSelectedFieldId(field.id);
+                              setActiveTab("properties");
+                            }
+                          }}
                           style={{
                             gridColumn: `span ${Math.min(12, Math.max(1, Number(field.columnSpan) || 12))}`,
                           }}
@@ -1312,12 +1931,13 @@ export default function FormBuilder() {
                             <Icon name="text" /> Basic settings
                           </h4>
                           <div className="fb-property">
-                            <label>
+                            <label htmlFor={`selected-field-label-${selectedField.id}`}>
                               {selectedField.type === "paragraph"
                                 ? "Content"
                                 : "Field label"}
                             </label>
                             <input
+                              id={`selected-field-label-${selectedField.id}`}
                               className="form-control"
                               value={selectedField.label || ""}
                               onChange={(e) =>
@@ -1326,8 +1946,9 @@ export default function FormBuilder() {
                             />
                           </div>
                           <div className="fb-property">
-                            <label>Field key</label>
+                            <label htmlFor={`selected-field-key-${selectedField.id}`}>Field key</label>
                             <input
+                              id={`selected-field-key-${selectedField.id}`}
                               className="form-control"
                               value={selectedField.key || ""}
                               onChange={(e) =>
@@ -1617,9 +2238,7 @@ export default function FormBuilder() {
                                             options: selectedField.options.map(
                                               (item, i) =>
                                                 i === index
-                                                  ? item && typeof item === "object"
-                                                    ? { ...item, label: e.target.value }
-                                                    : e.target.value
+                                                  ? renameChoiceOption(item, e.target.value)
                                                   : item,
                                             ),
                                           })
@@ -1952,7 +2571,7 @@ export default function FormBuilder() {
                         />
                       </div>
                     )}
-                    {["select", "radio", "checkboxes"].includes(
+                    {["select", "radio", "checkboxes", "multiselect", "multi_select"].includes(
                       selectedField.type,
                     ) && (
                       <div className="fb-property">
@@ -1960,7 +2579,7 @@ export default function FormBuilder() {
                         <div className="fb-options-list">
                           {(selectedField.options || []).map(
                             (option, index) => (
-                              <div key={index}>
+                              <div key={`${selectedField.id}-choice-${index}`}>
                                 <input
                                   className="form-control"
                                   value={option}
@@ -1968,7 +2587,7 @@ export default function FormBuilder() {
                                     updateField({
                                       options: selectedField.options.map(
                                         (item, i) =>
-                                          i === index ? e.target.value : item,
+                                          i === index ? renameChoiceOption(item, e.target.value) : item,
                                       ),
                                     })
                                   }

@@ -53,8 +53,10 @@ export default function FieldPreview({ field }) {
     case "time":
       return <input type="time" className="form-control fb-preview-input" disabled />;
     case "datetime":
+    case "datetime-local":
       return <input type="datetime-local" className="form-control fb-preview-input" disabled />;
     case "multiselect":
+    case "multi_select":
       return <select multiple className="form-control fb-preview-input" disabled>{(field.options || []).map((o, i) => <option key={i}>{optionLabel(o)}</option>)}</select>;
     case "address":
       return <div className="fb-address-preview">{(field.addressFields || ["street","city","region","postal_code","country"]).map((part) => <input key={part} className="form-control fb-preview-input" placeholder={part.replace("_"," ")} disabled />)}</div>;

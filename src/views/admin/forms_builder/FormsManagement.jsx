@@ -9,6 +9,7 @@ import {
   updateForm,
 } from "../../../components/form_builder_components/utils/formBuilderApi";
 import "../../../components/form_builder_components/styles/form-builder.css";
+import useModalFocus from "../../../components/form_builder_components/utils/useModalFocus";
 
 const PER_PAGE = 10;
 
@@ -16,6 +17,8 @@ export default function FormsManagement() {
   const [forms, setForms] = useState([]);
   const [query, setQuery] = useState("");
   const [show, setShow] = useState(false);
+  const createDialogRef = React.useRef(null);
+  useModalFocus(show, createDialogRef, () => { if (!saving) setShow(false); });
   const [showArchived, setShowArchived] = useState(false);
   const [draft, setDraft] = useState({
     title: "",
@@ -330,8 +333,8 @@ export default function FormsManagement() {
 
             {show && (
               <div className="fb-modal-backdrop">
-                <div className="fb-admin-modal">
-                  <h3>Create form</h3>
+                <div ref={createDialogRef} tabIndex={-1} className="fb-admin-modal" role="dialog" aria-modal="true" aria-labelledby="create-form-dialog-title">
+                  <h3 id="create-form-dialog-title">Create form</h3>
                   <label>
                     Title
                     <input
